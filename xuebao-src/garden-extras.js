@@ -174,7 +174,7 @@ export function buildGardenExtras(THREE, scene, { heightAt, mobile, FC = { x: 0,
   // 哈士奇：先放一个看不见的占位（模型加载好才出现）
   function makeHusky() { const g = new THREE.Group(), body = new THREE.Group(); g.add(body); const tail = new THREE.Group(), head = new THREE.Group(); body.add(tail, head); return { g, body, head, legs: [], tail, kind: "husky", wait: true }; }
   const pets = [makeCat(), makeBunny(), makeHusky()];
-  pets[0].home = { x: PIC.x - 0.2, z: PIC.z + 0.1 }; pets[1].home = { x: -2.4, z: -10.2 }; pets[2].home = { x: 2.6, z: -8.2 };
+  pets[0].home = { x: PIC.x - 0.2, z: PIC.z + 0.1 }; pets[1].home = { x: -2.4, z: -10.2 }; pets[2].home = { x: 1.7, z: -13.1 }; // 哈士奇原来的家贴着蘑菇圈，老卡在蘑菇里
   const PET_INFO = {
     cat: { name: "布偶猫", lines: ["喵～它在蹭我！", "布偶猫好软呀。", "它要跟我回家吗？"] },
     bunny: { name: "小兔子", lines: ["小兔子蹦蹦跳跳！", "耳朵好长～", "给它带根胡萝卜吧。"] },
@@ -196,6 +196,8 @@ export function buildGardenExtras(THREE, scene, { heightAt, mobile, FC = { x: 0,
     }).catch(() => { if (p.wait) p.g.visible = false; });
   });
   let walkable = () => true;
+  // 小动物不进蘑菇圈（玩家能跳上去，但小动物会卡在里面）
+  const MUSH = { x: 3.4, z: -8.3 }, petOk = (x, z) => walkable(x, z) && Math.hypot(x - MUSH.x, z - MUSH.z) > 1.05;
 
   // ========== 远景：远山、小城堡、热气球、云、小鸟 ==========
   {
@@ -246,24 +248,28 @@ export function buildGardenExtras(THREE, scene, { heightAt, mobile, FC = { x: 0,
   // ---------- 每帧 ----------
   const _d = new THREE.Vector3();
   function petStep(p, dt, t, xb) {
-    const near = xb && xb.z < Z0 - 0.3 && (p.kind === "cat" || p.kind === "husky");
+    const near = !!(p.follow && xb); // 只有让它“跟我走”时才跟着（屋里花园都跟）
     p.joy = Math.max(0, p.joy - dt);
-    if (near && xb.distanceTo(p.pos) < 9) { // 小猫跟着雪宝，停在她身边一点
-      const side = p.kind === "husky" ? -1 : 1, want = new THREE.Vector3(xb.x + side * 0.55 * Math.sin(t * 0.2 + (side < 0 ? 2 : 0)), 0, xb.z + side * 0.45);
-      if (p.pos.distanceTo(want) > 0.7) p.target = want;
+    if (near) {
+      const side = { cat: 1, husky: -1, bunny: 0.2 }[p.kind] || 1, back = p.kind === "bunny" ? -0.6 : 0.45;
+      const want = new THREE.Vector3(xb.x + side * 0.55 * Math.sin(t * 0.2 + (side < 0 ? 2 : 0)), 0, xb.z + back * (side < 0 ? -1 : 1));
+      if (p.pos.distanceTo(xb) > 4.5) { // 跟丢了（雪宝跑太快、穿过门洞）：一下子蹦到她身后
+        const a = Math.random() * Math.PI * 2; for (let i = 0; i < 10; i++) { const x = xb.x + Math.cos(a + i) * 0.9, z = xb.z + Math.sin(a + i) * 0.9; if (petOk(x, z)) { p.pos.set(x, 0, z); p.joy = 0.4; break; } }
+      }
+      if (p.pos.distanceTo(want) > 0.7) p.target = want; else p.target = null;
     } else if (t > p.next) {
       p.next = t + R(4, 9);
       const home = rnd() < 0.4 ? p.home : null;
-      let tg = null; for (let i = 0; i < 12 && !tg; i++) { const x = (home ? home.x : p.pos.x) + R(-2.2, 2.2), z = (home ? home.z : p.pos.z) + R(-2.2, 2.2); if (walkable(x, z) && z < Z0 - 1.2) tg = new THREE.Vector3(x, 0, z); }
+      let tg = null; for (let i = 0; i < 12 && !tg; i++) { const x = (home ? home.x : p.pos.x) + R(-2.2, 2.2), z = (home ? home.z : p.pos.z) + R(-2.2, 2.2); if (petOk(x, z) && z < Z0 - 1.2) tg = new THREE.Vector3(x, 0, z); }
       if (home) tg = new THREE.Vector3(home.x, 0, home.z); p.target = tg;
     }
     let moving = false;
     if (p.target) {
       _d.copy(p.target).sub(p.pos); _d.y = 0; const dist = _d.length();
       if (dist < 0.05) p.target = null;
-      else { const sp = p.kind === "bunny" ? 0.9 : (near ? (p.kind === "husky" ? 1.6 : 1.2) : 0.55); _d.normalize(); const nx = p.pos.x + _d.x * Math.min(dist, sp * dt), nz = p.pos.z + _d.z * Math.min(dist, sp * dt); if (walkable(nx, nz)) { p.pos.x = nx; p.pos.z = nz; moving = true; } else p.target = null; p.yaw += (((Math.atan2(_d.x, _d.z) - p.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 8); }
+      else { const sp = p.kind === "bunny" ? 0.9 : (near ? (p.kind === "husky" ? 1.6 : 1.2) : 0.55); _d.normalize(); const nx = p.pos.x + _d.x * Math.min(dist, sp * dt), nz = p.pos.z + _d.z * Math.min(dist, sp * dt); if (petOk(nx, nz) || (near && walkable(nx, nz))) { p.pos.x = nx; p.pos.z = nz; moving = true; } else p.target = null; p.yaw += (((Math.atan2(_d.x, _d.z) - p.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) * Math.min(1, dt * 8); }
     }
-    const y = heightAt(p.pos.x, p.pos.z);
+    const y = p.pos.z > Z0 - 0.05 ? 0 : heightAt(p.pos.x, p.pos.z); // 跟进屋里时贴着地板
     let hop = 0;
     if (p.kind === "bunny" && moving) hop = Math.abs(Math.sin(t * 9)) * 0.12;
     if (p.joy > 0) hop = Math.abs(Math.sin(p.joy * 10)) * 0.15;
@@ -304,5 +310,8 @@ export function buildGardenExtras(THREE, scene, { heightAt, mobile, FC = { x: 0,
     pets.forEach((p) => { petStep(p, dt, t, xbPos); p.spot.at[0] = p.g.position.x; p.spot.at[2] = p.g.position.z; });
   }
   function poke(p) { p.joy = 0.8; p.target = null; }
-  return { root, walk, update, spots, solid, poke };
+  const petOf = (kind) => pets.find((q) => q.kind === kind);
+  function setFollow(kind, on) { const p = petOf(kind); if (!p) return false; p.follow = !!on; p.joy = 0.8; if (!on) { p.target = null; p.next = 0; } return true; }
+  const isFollow = (kind) => !!petOf(kind)?.follow;
+  return { root, walk, update, spots, solid, poke, setFollow, isFollow };
 }

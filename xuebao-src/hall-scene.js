@@ -304,7 +304,8 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   const eri = buildEri(THREE);
   const eriReady = eri.loadGlb(GLTFLoader, R + "eri.glb?v=20261127b");
   // ---------- 弗洛洛：原来的主角，现在是好朋友 NPC，在花园里到处逛（stepFuro）----------
-  const FURO_PLACES = [[0.95, -8.9], [-2.3, -10.4], [2.5, -12.3], [-1.5, -14.3], [1.9, -14.7], [4.7, -10.3], [-5.9, -10.9], [-3.4, -12.6], [shrine.spots[0].spot.x + 0.4, shrine.spots[0].spot.z - 0.3], [3.4, -8.6]];
+  const FURO_PLACES = [[0.6, -1.4], [-1.3, -1.6], [0.5, FRONT - 0.95], [-0.55, -D + 1.0], // 屋里：茶几旁、沙发边、壁炉前、窗边
+    [0.95, -8.9], [-2.3, -10.4], [2.5, -12.3], [-1.5, -14.3], [1.9, -14.7], [4.7, -10.3], [-5.9, -10.9], [-3.4, -12.6], [shrine.spots[0].spot.x + 0.4, shrine.spots[0].spot.z - 0.3], [3.4, -8.6]];
   const furo = { root: new THREE.Group(), model: null, mixer: null, acts: {}, cur: null, x: -2.3, z: -10.4, yaw: 0.6, path: [], wait: 3, cue: "idle", talkT: 0 };
   furo.root.visible = false; scene.add(furo.root);
   const furoSpot = { id: "furo-npc", name: "弗洛洛", icon: "🎀", verb: "找弗洛洛", noMarker: true, at: [furo.x, 1.2, furo.z], spot: { x: furo.x, z: furo.z + 0.6 }, face: Math.PI, pick: [furo.root], clip: "wave", dur: 2.4, near: 1.5,
@@ -590,14 +591,14 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
       if (dp < 2.4) { face = Math.atan2(dpx, dpz); if (furo.cue !== "wave" && dp < 1.8 && furo.wait > 1) { furo.cue = "wave"; } }
       furoPlay(furo.cue);
       if (furo.wait <= 0) {
-        const opts = FURO_PLACES.filter(([x, z]) => Math.hypot(x - furo.x, z - furo.z) > 1.5 && WM.walkable(x, z));
+        const zp0 = ze.root.position, opts = FURO_PLACES.filter(([x, z]) => Math.hypot(x - furo.x, z - furo.z) > 1.5 && WM.walkable(x, z) && Math.hypot(x - zp0.x, z - zp0.z) > 1.2);
         const [tx, tz] = opts[Math.floor(Math.random() * opts.length)] || [furo.x, furo.z];
         furo.path = (WM.path(furo.x, furo.z, tx, tz) || []).map((q) => ({ x: q.x, z: q.z }));
         furo.wait = 4 + Math.random() * 6; furo.cue = ["idle", "idle", "wait", "wow", "wave"][Math.floor(Math.random() * 5)];
       }
     }
     if (face != null) { let d = face - furo.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); furo.yaw += d * Math.min(1, dt * 6); }
-    furo.root.position.set(furo.x, garden.heightAt(furo.x, furo.z), furo.z); furo.root.rotation.y = furo.yaw; furo.root.scale.copy(xb.scale);
+    furo.root.position.set(furo.x, furo.z < garden.Z0 + 0.05 ? garden.heightAt(furo.x, furo.z) : 0, furo.z); furo.root.rotation.y = furo.yaw; furo.root.scale.copy(xb.scale);
     furo.mixer.update(dt);
     furoSpot.at[0] = furo.x; furoSpot.at[2] = furo.z; furoSpot.spot.x = furo.x + Math.sin(furo.yaw) * 0.6; furoSpot.spot.z = furo.z + Math.cos(furo.yaw) * 0.6; furoSpot.face = furo.yaw + Math.PI;
   }
@@ -794,7 +795,37 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   const fishLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: "#f4f1ea", transparent: true, opacity: 0.8 })); fishLine.frustumCulled = false; fishLine.visible = false; scene.add(fishLine);
   [rod, bob, fishLine].forEach((o) => o.traverse((c) => { c.userData.noHit = true; }));
   const _hand = new THREE.Vector3(), _tip = new THREE.Vector3();
+  // 钓鱼小游戏（xuebao.js openFishing）每一步告诉这里：idle 举着竿 / cast 甩出去 / bite 浮标一沉 / fight 收线（tension 进度、out 出了区间）/ caught 起竿 / lost 线松了
+  const fishGame = { phase: "idle", t0: 0, tension: 0, out: false, fx: 0 };
+  function fishSet(o) { if (o.phase && o.phase !== fishGame.phase) { fishGame.t0 = clock; fishGame.fx = 0; } Object.assign(fishGame, o); }
+  function fishEnd() { if (char.act?.s.game) char.endAct(); fishGame.phase = "idle"; }
+  function stepFishGame(a) {
+    const g = fishGame, pt = clock - g.t0, yaw = char.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    if (GLB.hands?.[1]) GLB.hands[1].getWorldPosition(_hand); else _hand.set(xb.position.x, xb.position.y + 0.5, xb.position.z);
+    const ph = g.phase, cast = ph === "idle" ? 0 : ph === "cast" ? Math.min(1, pt / 0.5) : 1;
+    const T = ph === "fight" ? g.tension : ph === "caught" ? 1 : 0, lift = ph === "caught" ? Math.min(1, pt / 0.25) : 0;
+    let pitch = ph === "idle" ? 0.25 : THREE.MathUtils.lerp(-0.2, 0.75, cast) - T * 0.25 - lift * 0.55 + Math.sin(clock * 2.2) * 0.03;
+    if (ph === "fight") pitch += Math.sin(clock * (g.out ? 38 : 9)) * (g.out ? 0.05 : 0.015); // 鱼在挣：竿一抖一抖
+    rod.visible = true; rod.position.copy(_hand); rod.rotation.set(0, 0, 0); rod.rotateY(yaw); rod.rotateX(pitch); rod.scale.setScalar(0.85);
+    rodPole.updateMatrixWorld(true); _tip.set(0, 1, 0); rodPole.localToWorld(_tip);
+    // 浮标：收线越多越靠岸；鱼挣扎时左右乱窜
+    const far = (0.55 + cast * 0.7) * (1 - 0.45 * T), side = ph === "fight" ? Math.sin(clock * 3.1) * 0.16 + Math.sin(clock * 7.3) * 0.05 : 0;
+    const bx = xb.position.x + fx * far + fz * side, bz = xb.position.z + fz * far - fx * side;
+    const dip = ph === "bite" ? Math.sin(Math.min(1, pt / 0.35) * Math.PI) * 0.06 : ph === "fight" ? 0.03 : 0;
+    const by = (ph === "caught" ? -0.02 + lift * 0.4 : -0.02) - dip + Math.sin(clock * 3) * 0.004;
+    bob.visible = cast >= 1 && !(ph === "lost" && pt > 0.8); bob.position.set(bx, by, bz);
+    fishLine.visible = ph !== "idle" && !(ph === "lost" && pt > 0.8);
+    const slack = ph === "lost" ? Math.min(1, pt / 0.4) * 0.25 : ph === "cast" || ph === "bite" ? 0.05 : 0;
+    lineGeo.attributes.position.setXYZ(0, _tip.x, _tip.y, _tip.z); lineGeo.attributes.position.setXYZ(1, bx, (cast >= 1 ? by + 0.02 : _tip.y - 0.3) - slack, bz); lineGeo.attributes.position.needsUpdate = true;
+    fishLine.material.color.set(ph === "fight" && T > 0.7 ? "#fff8e8" : "#f4f1ea"); fishLine.material.opacity = 0.8 + T * 0.2;
+    if (ph === "cast" && cast >= 1 && !g.fx) { g.fx = 1; splash(bx, -0.02, bz, 8, 0.4); }
+    if (ph === "bite" && !g.fx) { g.fx = 1; splash(bx, -0.02, bz, 14, 0.6); }
+    if (ph === "fight" && clock - (g.fx || 0) > (g.out ? 0.35 : 0.8)) { g.fx = clock; splash(bx, -0.02, bz, g.out ? 12 : 6, g.out ? 0.7 : 0.4); }
+    if (ph === "caught" && !g.fx) { g.fx = 1; splash(bx, -0.02, bz, 30, 1.0); emote("fish", 3, { x: bx, y: -0.5, z: bz }); char.happyT = 1.5; onSplash?.(0.6); }
+    if (ph === "lost" && !g.fx) { g.fx = 1; splash(bx, -0.02, bz, 10, 0.5); }
+  }
   function stepFishing(a) {
+    if (a.s.game) { stepFishGame(a); return; }
     const t = a.t, yaw = char.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw);
     if (GLB.hands?.[1]) GLB.hands[1].getWorldPosition(_hand); else _hand.set(xb.position.x, xb.position.y + 0.5, xb.position.z);
     // 竿子：先举起来往前甩，等的时候微微晃，咬钩时猛地往上提
@@ -862,10 +893,11 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     stopFollow() { this.followT = null; },
     endAct() {
       if (!this.act) return;
-      const exit = this.act.s.exit;
+      const a = this.act; this.act = null;
+      const exit = a.s.exit;
       if (exit) this.seatExit = { from: xb.position.clone(), end: new THREE.Vector3(exit.x, 0, exit.z), t: 0 };
-      if (this.act.s.fish) endFishing();
-      this.act = null;
+      if (a.s.fish) endFishing();
+      if (a.s.game) { fishGame.phase = "idle"; document.querySelector(".xb-fish .fx")?.click(); } // 走开了：钓鱼面板也收起来
       xb.rotation.x = 0;
     },
     hop() { this.jump = 0; this.sqV -= 2.2; this.happyT = 1; },
@@ -1298,7 +1330,9 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   const VERB = { fountain: "许愿", pond: "钓鱼", swing: "荡秋千", mushroom: "蹦蘑菇", bench: "坐下", arch: "闻闻玫瑰", letter: "读情书", albums: "看照片", videos: "看回忆",
     comic: "看漫画", stories: "听故事", "milk-tea": "买奶茶", messages: "说悄悄话", "star-post": "寄星星信", gramophone: "放音乐", figures: "进手办屋", "ze-npc": "找泽泽", "wish-tree": "读愿望", "pet-cat": "摸摸猫", "pet-bunny": "摸摸兔", "pet-husky": "摸摸狗" };
   ALL.forEach((s0) => { s0.verb ||= VERB[s0.id] || s0.cta || s0.name; });
-  if (SPOTS.pond) Object.assign(SPOTS.pond, { clip: "wait", dur: 4.6, fish: true, lines: ["钓到一条小锦鲤！看一眼就放回去～", "咬钩啦！是一片睡莲叶……", "钓到了！小鱼说它想回家，放它走啦。", "嘘——鱼要来了。"] });
+  // 睡莲池：走到池边拿起鱼竿，打开钓鱼小游戏（鱼饵 ¥5 一竿，每天 20 竿）；收竿或走开就结束
+  if (SPOTS.pond) Object.assign(SPOTS.pond, { name: "睡莲池", clip: "wait", dur: Infinity, fish: true, game: true, lines: ["拿好鱼竿～", "嘘——鱼要来了。"],
+    start() { fishGame.phase = "idle"; fishGame.t0 = clock; setTimeout(() => window.XBGame?.openFishing?.(), 350); } });
   // 离雪宝最近、够得着的那件（互动点在 1.5 米内；进页面的入口按物件位置算）
   const _sp = new THREE.Vector3();
   function nearestSpot() {
@@ -1539,8 +1573,18 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     { x: FP.x + 0.4, z: FRONT - 0.85, yaw: 0, cue: "warm", dur: 5, fx: "warm" },
     { x: 0.55, z: -D + 0.95, yaw: Math.PI, cue: "look", dur: 4.5, fx: null },
     { x: -0.95, z: -1.35, yaw: -2.2, cue: "think", dur: 3.6, fx: null },
-    { x: 0.9, z: -1.2, yaw: 2.4, cue: "stretch", dur: 2.6, fx: null }
+    { x: 0.9, z: -1.2, yaw: 2.4, cue: "stretch", dur: 2.6, fx: null },
+    // 花园：喷泉前、长椅边、秋千旁、睡莲池边、神社鸟居前、露台、玫瑰拱门、奶茶车旁
+    { x: 0.9, z: -9.3, yaw: Math.PI, cue: "look", dur: 4.5, fx: null, out: true },
+    { x: 1.3, z: -15.0, yaw: 1.7, cue: "think", dur: 4, fx: null, out: true },
+    { x: -2.0, z: -14.7, yaw: -2.6, cue: "watch", dur: 3.5, fx: null, out: true },
+    { x: 2.0, z: -14.9, yaw: 2.3, cue: "look", dur: 4, fx: null, out: true },
+    { x: -6.4, z: -10.6, yaw: -1.6, cue: "stretch", dur: 3, fx: null, out: true },
+    { x: 1.2, z: -5.6, yaw: Math.PI, cue: "watch", dur: 4, fx: null, out: true },
+    { x: -0.6, z: -8.0, yaw: Math.PI, cue: "talk", dur: 3, fx: "note", out: true },
+    { x: -3.3, z: -11.4, yaw: -2.2, cue: "scratch", dur: 3, fx: null, out: true }
   ];
+  let zeRest = null; // 溜达完就在那儿待着，不再回壁炉；下一次溜达从这儿出发
   function zeIdleCue(cue, dur, fx) {
     zeCue = cue; zeCueT0 = clock; zeCueUntil = clock + dur;
     if (fx && ze.root.visible) emote(fx, fx === "zzz" ? 3 : 4, ze.root.position.clone().setY(0.15));
@@ -1558,17 +1602,18 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     if (clock - zeIdleT > zeIdleNext) {
       zeIdleT = clock; zeIdleNext = 4 + Math.random() * 6;
       const dSnow = Math.hypot(p.x - zp.x, p.z - zp.z), r = Math.random();
-      if (dSnow < 3.5 && inside && r < 0.22) zeIdleCue("wave", 2.2, "heart");
-      else if (r < 0.55 && !zeWander) {
-        const opts = ZE_PLACES.filter((q) => Math.hypot(q.x - zp.x, q.z - zp.z) > 0.6 && WM.walkable(q.x, q.z));
+      if (dSnow < 3.5 && r < 0.22) zeIdleCue("wave", 2.2, "heart");
+      else if (r < 0.6 && !zeWander) {
+        const opts = ZE_PLACES.filter((q) => Math.hypot(q.x - zp.x, q.z - zp.z) > 0.6 && WM.walkable(q.x, q.z) && Math.hypot(q.x - furo.x, q.z - furo.z) > 1.2);
         zeWander = opts.length ? opts[Math.floor(Math.random() * opts.length)] : null;
       } else {
         const g = ZE_GESTURES[Math.floor(Math.random() * ZE_GESTURES.length)]; zeIdleCue(g[0], g[1], g[2]);
       }
     }
-    let tx = zeWander ? zeWander.x : zeHome.x, tz = zeWander ? zeWander.z : zeHome.z;
+    const rest = zeRest || zeHome;
+    let tx = zeWander ? zeWander.x : rest.x, tz = zeWander ? zeWander.z : rest.z;
     if (zeWander && Math.hypot(tx - zp.x, tz - zp.z) < 0.07 && !zeWander.arrived) { zeWander.arrived = clock; zeYaw = zeWander.yaw; zeIdleCue(zeWander.cue, zeWander.dur, zeWander.fx); }
-    if (zeWander?.arrived && clock - zeWander.arrived > zeWander.dur + 2.5) zeWander = null; // 待够了回原位
+    if (zeWander?.arrived && clock - zeWander.arrived > zeWander.dur + 2.5) { zeRest = { x: zeWander.x, z: zeWander.z }; zeWander = null; } // 待够了就在原地，等下次再去别处
     if (zeFollow || duo) zeWander = null;
     if (zeFollow) { if (char.opacity < 0.5) zeFollow = false; else { tx = p.x - Math.cos(char.yaw) * 0.42; tz = p.z + Math.sin(char.yaw) * 0.42; } } // 牵着手：走在雪宝左边
     if (duo) { tx = zp.x; tz = zp.z; }
@@ -1583,8 +1628,9 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     if (zeWalk) { const st = Math.min(d, dt * zeSpeed), n = WM.slide(zp.x, zp.z, dx / d * st, dz / d * st); zp.x = n.x; zp.z = n.z; zeYaw = Math.atan2(dx, dz); }
     else if (!duo && !zeWander?.arrived) { const dd = Math.hypot(p.x - zp.x, p.z - zp.z); zeYaw = zeFollow ? char.yaw : dd < 3.2 && inside && clock >= zeCueUntil ? Math.atan2(p.x - zp.x, p.z - zp.z) : clock < zeCueUntil ? zeYaw : 1.0; }
     ze.root.rotation.y = angDamp(ze.root.rotation.y, zeYaw, 6, dt);
+    zp.y = zp.z < garden.Z0 + 0.05 ? garden.heightAt(zp.x, zp.z) : 0; // 走到花园里跟着地形高低
     zeSpot.at[0] = zp.x; zeSpot.at[2] = zp.z; zeSpot.spot = { x: zp.x + Math.sin(ze.root.rotation.y) * 0.55, z: zp.z + Math.cos(ze.root.rotation.y) * 0.55 };
   }
 
-  return { rescue, eri, furo, shrine, WM, setFocus, THREE, renderer, scene, camera, update, resize, view, anchors, sprites, addSprite, char, floorAt, groundAt, pick, interact, peek, hitChar, setCanvasCard, mobile, SAL, ROOM, garden, extras, mark, wx, wishTree, fireplace, setPlayer, zeAction, nearestSpot, tossCoin, duoReady, duoAct, onDuo(f) { onDuo = f; }, get zeFollow() { return zeFollow; }, pickEma(nx, ny) { ndc.set(nx * 2 - 1, -(ny * 2 - 1)); ray.setFromCamera(ndc, camera); return ray.intersectObjects(wishTree.emaPick, false)[0]?.object.userData.wish || null; }, onSplash(f) { onSplash = f; }, onBonk(f) { onBonk = f; }, CEILS, PLATS, propTop, moveH, get focusDebug() { const v = focusSp.position.clone().project(camera); return { id: focusS?.id, vis: focusSp.visible, op: focusSp.material.opacity, sx: (v.x + 1) / 2, sy: (1 - v.y) / 2, scale: focusSp.scale.y }; }, get zeDebug() { return { cue: clock < zeCueUntil ? zeCue : "", wander: zeWander && { x: zeWander.x, cue: zeWander.cue, arrived: !!zeWander.arrived }, pz: pzCue?.id || "", clock: +clock.toFixed(1), idle: +(clock - zeIdleT).toFixed(1), walk: zeWalk, follow: zeFollow, duo: !!duo }; }, emote, SPOTS, surfaceAt };
+  return { fishSet, fishEnd, rescue, eri, furo, shrine, WM, setFocus, THREE, renderer, scene, camera, update, resize, view, anchors, sprites, addSprite, char, floorAt, groundAt, pick, interact, peek, hitChar, setCanvasCard, mobile, SAL, ROOM, garden, extras, mark, wx, wishTree, fireplace, setPlayer, zeAction, nearestSpot, tossCoin, duoReady, duoAct, onDuo(f) { onDuo = f; }, get zeFollow() { return zeFollow; }, pickEma(nx, ny) { ndc.set(nx * 2 - 1, -(ny * 2 - 1)); ray.setFromCamera(ndc, camera); return ray.intersectObjects(wishTree.emaPick, false)[0]?.object.userData.wish || null; }, onSplash(f) { onSplash = f; }, onBonk(f) { onBonk = f; }, CEILS, PLATS, propTop, moveH, get focusDebug() { const v = focusSp.position.clone().project(camera); return { id: focusS?.id, vis: focusSp.visible, op: focusSp.material.opacity, sx: (v.x + 1) / 2, sy: (1 - v.y) / 2, scale: focusSp.scale.y }; }, get zeDebug() { return { cue: clock < zeCueUntil ? zeCue : "", wander: zeWander && { x: zeWander.x, cue: zeWander.cue, arrived: !!zeWander.arrived }, pz: pzCue?.id || "", clock: +clock.toFixed(1), idle: +(clock - zeIdleT).toFixed(1), walk: zeWalk, follow: zeFollow, duo: !!duo }; }, emote, SPOTS, surfaceAt };
 }

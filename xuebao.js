@@ -209,7 +209,7 @@
   const SPOT = { rug: { x: 52, y: 93 }, door: { x: 89.5, y: 77.5 } };
   // 给 3D 花园大厅（xuebao-hall.js）读：雪宝站在哪、什么姿势
   window.XBGame = { get pos() { return pos; }, get pose() { return pose; }, get phase() { return S?.phase; }, get role() { return who(); }, SPOT,
-    openWish, openWishTree, talkToZe, talkPet,
+    openWish, openWishTree, talkToZe, talkPet, openFishing,
     // 进入分页面前的确认卡：带一句话，“进去看看”或“先不去”
     confirm({ icon = "", img = "", title, text = "", ok = "进去看看", cancel = "先不去" }) {
       return new Promise((resolve) => {
@@ -461,6 +461,7 @@
   }
 
   function render() {
+    applyPetNames();
     const ph = S.phase, prevPh = lastPhase; lastPhase = ph;
     stage.dataset.phase = ph;
     // 雪宝的位置和姿势
@@ -704,6 +705,153 @@
     });
   }
 
+
+  // ---------- 睡莲池钓鱼（小游戏） ----------
+  // 抛竿 → 等鱼咬钩 → 按住屏幕让指针往上、松开往下掉，指针留在金色“完美区间”里，右边的收线进度就涨；
+  // 进度满了钓上来，见底了鱼跑掉。鱼越稀有，区间越窄、跑得越快。是哪条鱼抛竿时服务器就定好了。
+  const FISH = Object.fromEntries((D.FISH || []).map((f) => [f.id, f])), FTIER = Object.fromEntries((D.FISH_TIERS || []).map((t) => [t.id, t]));
+  const fishArt = (id) => (FISH[id] ? `${A}fish-${id}.webp?v=1` : ""); // 20 条鱼都有水彩图（xuebao-assets/fish-<id>.webp）
+  function fishSvg(f, dark) {
+    const [a, b] = dark ? ["#c9c2b8", "#b3aca2"] : f.c;
+    if (f.id === "shrimp" || f.id === "crayking") return `<svg viewBox="0 0 100 60"><path d="M15 38c10-22 40-26 62-14l10-6-4 12 10 4-12 2c-18 14-46 18-66 2z" fill="${a}" stroke="${b}" stroke-width="3"/><path d="M78 24l12-14M80 28l16-6" stroke="${b}" stroke-width="3" fill="none"/>${dark ? "" : '<circle cx="70" cy="30" r="3" fill="#2a2733"/>'}</svg>`;
+    return `<svg viewBox="0 0 100 60"><path d="M8 30l16-14v28z" fill="${b}"/><ellipse cx="54" cy="30" rx="36" ry="${f.id === "loach" || f.id === "whitebait" ? 11 : 18}" fill="${a}" stroke="${b}" stroke-width="3"/><path d="M40 16c6 10 6 18 0 28M52 14c6 10 6 22 0 32" stroke="${b}" stroke-width="2.5" fill="none" opacity=".6"/><path d="M50 12l10-8 6 10z" fill="${b}"/>${dark ? "" : '<circle cx="76" cy="26" r="3.6" fill="#2a2733"/><circle cx="77" cy="25" r="1.2" fill="#fff"/>'}</svg>`;
+  }
+  const fishPic = (f) => { const src = fishArt(f.id); return src ? `<img src="${src}" alt="" loading="lazy">` : fishSvg(f); };
+  let fishUI = null;
+  function openFishing() {
+    const H = window.XBHall?.hall;
+    if (fishUI) return;
+    if (who() !== "雪") { say("鱼饵要用雪雪存钱罐里的钱，让雪雪来钓吧～"); H?.fishEnd?.(); return; }
+    const el = document.createElement("div"); el.className = "xb-fish"; document.body.append(el); document.body.classList.add("xb-fishing");
+    fishUI = { el, phase: "idle", cast: null, raf: 0 };
+    const F = () => S.fishing || { bait: 5, daily: 20, used: 0, left: 20 };
+    const head = () => `<div class="fh"><b>睡莲池钓鱼</b><span>今天还能钓 <i>${F().left}</i> / ${F().daily} 竿 · 存钱罐 ${money(S.wallet.balance)}</span><button class="fx" aria-label="收竿">×</button></div>`;
+    const close = () => { document.body.classList.remove("xb-fishing"); cancelAnimationFrame(fishUI?.raf); removeEventListener("keydown", onKey, true); removeEventListener("keyup", onKeyUp, true); el.remove(); fishUI = null; H?.fishEnd?.(); };
+    let holding = false;
+    // 钓鱼时空格只用来收线，不让它触发跳跃（跳一下会把钓鱼动作打断）
+    const MOVE = /^(Arrow(Up|Down|Left|Right)|Key[WASD]|ShiftLeft|ShiftRight)$/;
+    const onKey = (e) => { if (e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); holding = true; } else if (e.key === "Escape") close(); else if (MOVE.test(e.code)) e.stopImmediatePropagation(); };
+    const onKeyUp = (e) => { if (e.code === "Space") { e.stopImmediatePropagation(); holding = false; } };
+    addEventListener("keydown", onKey, true); addEventListener("keyup", onKeyUp, true);
+    const idle = (msg = "") => {
+      fishUI.phase = "idle"; H?.fishSet?.({ phase: "idle" });
+      const f = F(), can = f.left > 0 && S.wallet.balance >= f.bait - 0.001;
+      el.innerHTML = `${head()}<div class="fbody"><p class="fmsg">${msg || (f.left > 0 ? `鱼饵 ¥${f.bait} 一竿。按住屏幕让浮标往上，松手往下掉，<br>把它留在<b>金色区间</b>里，右边收线满了就钓上来。` : "今天的竿都用完啦，明天再来～")}</p>
+        <div class="frow"><button class="xb-btn" id="fCast" ${can ? "" : "disabled"}>抛竿（¥${f.bait}）</button><button class="xb-btn ghost" id="fDex">鱼塘图鉴</button></div></div>`;
+      el.querySelector(".fx").onclick = close;
+      el.querySelector("#fDex").onclick = () => openAlbum("fish");
+      el.querySelector("#fCast")?.addEventListener("click", cast);
+    };
+    async function cast() {
+      if (fishUI.phase !== "idle") return;
+      fishUI.phase = "casting"; Sound.pop();
+      try { S = await api({ action: "fish", role: who(), op: "cast" }); render(); }
+      catch (e) { if (e.data?.wallet) { S = e.data; render(); } idle(e.message); return; }
+      const c = S.cast; fishUI.cast = c;
+      H?.fishSet?.({ phase: "cast" });
+      el.innerHTML = `${head()}<div class="fbody"><p class="fmsg">浮标漂在水面上……等鱼上钩</p><div class="fbob">〰️</div></div>`;
+      el.querySelector(".fx").onclick = () => reel(false, true);
+      const wait = 1400 + Math.random() * 2200;
+      setTimeout(() => { if (fishUI?.phase === "casting") { H?.fishSet?.({ phase: "bite" }); Sound.pop?.(); fight(c); } }, wait);
+    }
+    function fight(c) {
+      fishUI.phase = "fight";
+      el.innerHTML = `${head()}<div class="fbody fight"><p class="fmsg"><b>上钩了！</b>按住屏幕（或空格）收线</p>
+        <div class="fgame"><div class="fbar"><div class="fzone"></div><div class="fptr"></div></div><div class="fprog"><i></i></div></div>
+        <p class="fsub">${FTIER[c.tier]?.name || ""}的鱼 · 别让它跑了</p></div>`;
+      el.querySelector(".fx").onclick = () => reel(false, true);
+      const zoneEl = el.querySelector(".fzone"), ptrEl = el.querySelector(".fptr"), progEl = el.querySelector(".fprog i"), game = el.querySelector(".fbody");
+      const down = (e) => { if (e.target.closest(".fx")) return; e.preventDefault(); holding = true; }, up = () => { holding = false; };
+      game.addEventListener("pointerdown", down); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+      // 中等难度：在区间里每秒 +12%，出了区间每秒 −9%，从 30% 开始
+      let zc = 0.5, zt = 0.5, zv = 0, nextT = 1.0, p = 0.5, v = 0, prog = 0.3, T = 0, last = performance.now(); // 浮标从区间里开始，头 1 秒区间不跑、进度不掉
+      const zs = c.zone, sp = c.speed;
+      zoneEl.style.height = zs * 100 + "%";
+      const step = (now) => {
+        if (!fishUI || fishUI.phase !== "fight") return;
+        const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+        if (T > nextT) { zt = zs / 2 + Math.random() * (1 - zs); nextT = T + (0.5 + Math.random() * 1.1) / sp; }
+        zv += ((zt - zc) * 5 * sp - zv * 3.2) * dt; zc = Math.min(1 - zs / 2, Math.max(zs / 2, zc + zv * dt));
+        v += (holding ? 2.6 : -2.2) * dt; v *= 1 - 1.4 * dt; p += v * dt;
+        if (p < 0) { p = 0; v = Math.max(0, v) * 0.2; } if (p > 1) { p = 1; v = Math.min(0, v) * 0.2; }
+        const inZ = Math.abs(p - zc) < zs / 2;
+        prog = Math.min(1, Math.max(0, prog + (inZ ? 0.12 : T < 1 ? 0 : -0.09) * dt));
+        zoneEl.style.bottom = (zc - zs / 2) * 100 + "%"; ptrEl.style.bottom = `calc(${p * 100}% - 7px)`; progEl.style.height = prog * 100 + "%";
+        zoneEl.classList.toggle("on", inZ); game.classList.toggle("shake", !inZ && prog < 0.35);
+        H?.fishSet?.({ phase: "fight", tension: prog, out: !inZ });
+        if (prog >= 1) { cleanup(); reel(true); return; }
+        if (prog <= 0 || T > 45) { cleanup(); reel(false); return; }
+        fishUI.raf = requestAnimationFrame(step);
+      };
+      const cleanup = () => { game.removeEventListener("pointerdown", down); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); holding = false; };
+      fishUI.raf = requestAnimationFrame(step);
+    }
+    async function reel(ok, quit) {
+      if (!fishUI) return;
+      const c = fishUI.cast; fishUI.phase = "reel"; cancelAnimationFrame(fishUI.raf);
+      H?.fishSet?.({ phase: ok ? "caught" : "lost" });
+      let r = null;
+      try { S = await api({ action: "fish", role: who(), op: "reel", id: c?.id, ok: !!ok }); render(); r = S.reel; }
+      catch (e) { if (e.data?.wallet) { S = e.data; render(); } }
+      if (quit) { close(); return; }
+      const f = FISH[r?.fish];
+      if (ok && r?.ok && f) {
+        Sound.pop?.();
+        const banner = f.tier >= 3 ? `<div class="fbanner t${f.tier}">${f.tier === 4 ? "✦ 传说 ✦" : "稀有！"}</div>` : "";
+        el.innerHTML = `${head()}<div class="fbody">${banner}<div class="fcatch t${f.tier}"><div class="fpic">${fishPic(f)}</div><div><span class="ftier" style="background:${FTIER[f.tier].color}">${FTIER[f.tier].name}</span>${r.isNew ? '<span class="fnew">新！</span>' : ""}
+          <h3>${esc(f.name)}</h3><p>${r.cm} cm${r.best && !r.isNew ? " · 最大的一条！" : ""}</p><p class="fnote">${esc(f.note)}</p><p class="fprice">卖了 <b>+¥${r.price}</b></p></div></div>
+          <div class="frow"><button class="xb-btn" id="fAgain" ${F().left > 0 ? "" : "disabled"}>再来一竿</button><button class="xb-btn ghost" id="fStop">收竿</button></div></div>`;
+      } else {
+        el.innerHTML = `${head()}<div class="fbody"><p class="fmsg">${f ? `是一条<b>${FTIER[f.tier].name}</b>的鱼……` : ""}线一松，它跑掉了。<br>下一竿一定行！</p>
+          <div class="frow"><button class="xb-btn" id="fAgain" ${F().left > 0 ? "" : "disabled"}>再来一竿</button><button class="xb-btn ghost" id="fStop">收竿</button></div></div>`;
+      }
+      el.querySelector(".fx").onclick = close;
+      el.querySelector("#fStop").onclick = close;
+      el.querySelector("#fAgain").onclick = () => { idle(); cast(); };
+    }
+    idle();
+  }
+
+  function openFish(id, back) {
+    const f = FISH[id]; if (!f) return; const t = FTIER[f.tier], d = (S.fishDex || {})[id];
+    const secret = !d && f.tier >= 3;
+    sheet(`<h2>${esc(f.name)}</h2><p class="sub"><span class="ftag" style="background:${t.color}">${t.name}</span> 售价 <b>¥${f.price}</b> · 体长 ${f.cm[0]}–${f.cm[1]} cm</p>
+      <div class="xb-fishhero t${f.tier}${d ? "" : secret ? " secret" : " locked"}">${fishPic(f)}</div>
+      <p class="xb-wish-card">${esc(f.note)}</p>
+      <ul class="xb-list"><li><span>钓到</span><span>${d ? `${d.n} 次` : "还没钓到"}</span></li>${d ? `<li><span>最大的一条</span><span>${d.best} cm</span></li><li><span>第一次钓到</span><span>${md(d.first)}</span></li>` : ""}
+        <li><span>上钩难度</span><span>${["", "好钓", "要点耐心", "挺难的", "非常难"][f.tier]}</span></li></ul>
+      <div class="xb-row"><button class="xb-btn ghost" id="fishBack">返回图鉴</button></div>`, (el) => { el.querySelector("#fishBack").onclick = () => (back || (() => openAlbum("fish")))(); });
+  }
+
+  // ---------- 小动物的小档案和昵称 ----------
+  const PET_DEFAULT = { cat: "布偶猫", bunny: "小兔子", husky: "哈士奇" };
+  const PET_PROFILE = {
+    cat: { kind: "布偶猫", age: "两岁半", trait: "慵懒、黏人，但嘴很硬", like: "晒太阳、窝在沙发底下、偷看池子里的小鱼", dislike: "被抱太久、下雨天", secret: "每天晚上会偷偷跑到壁炉边，等泽泽给它留的小鱼干。" },
+    bunny: { kind: "垂耳小兔", age: "一岁", trait: "胆小又好奇，不高兴就跺后脚", like: "胡萝卜、被摸耳朵、在蘑菇圈旁边蹦来蹦去", dislike: "打雷、哈士奇突然冲过来", secret: "它把最喜欢的一根胡萝卜藏在了秋千下面。" },
+    husky: { kind: "哈士奇", age: "三岁", trait: "精力用不完，傻乎乎的拆家小能手", like: "雪天、扔球（但从来不把球叼回来）、对着天空唱歌", dislike: "洗澡、被关在屋外", secret: "其实它很怕那只小猫，每次都绕着走。" }
+  };
+  const petName = (k) => S?.pets?.[k]?.name || PET_DEFAULT[k];
+  function applyPetNames() {
+    for (const k of Object.keys(PET_DEFAULT)) {
+      if (CAST?.[k]) CAST[k].name = petName(k);
+      const sp = window.XBHall?.hall?.SPOTS?.["pet-" + k]; if (sp) sp.name = petName(k);
+    }
+  }
+  function openPetProfile(kind) {
+    const P = PET_PROFILE[kind]; if (!P) return;
+    sheet(`<h2>${esc(petName(kind))}的小档案</h2><p class="sub">${esc(P.kind)} · ${esc(P.age)}${S?.pets?.[kind]?.name ? ` · 本名${esc(PET_DEFAULT[kind])}` : ""}</p>
+      <div class="xb-big"><img src="${A}pet-${kind}.webp" alt="" style="max-height:160px"><ul class="xb-list" style="flex:1">
+        <li><span>性格</span><span>${esc(P.trait)}</span></li><li><span>喜欢</span><span>${esc(P.like)}</span></li><li><span>讨厌</span><span>${esc(P.dislike)}</span></li></ul></div>
+      <p class="xb-wish-card">小秘密：${esc(P.secret)}</p>
+      <div class="xb-sec"><h3>昵称</h3><div class="xb-row"><input class="xb-input" id="petNick" maxlength="8" placeholder="${esc(PET_DEFAULT[kind])}" value="${esc(S?.pets?.[kind]?.name || "")}"><button class="xb-btn" id="petSave">改名</button></div>
+      <p class="sub">最多 8 个字，留空就是原来的名字。两个人看到的一样。</p><p class="xb-err" id="err"></p></div>`, (el) => {
+      el.querySelector("#petSave").onclick = async () => {
+        try { S = await api({ action: "pet", op: "rename", kind, name: el.querySelector("#petNick").value }); render(); Sound.pop(); openPetProfile(kind); }
+        catch (e) { el.querySelector("#err").textContent = e.message; }
+      };
+    });
+  }
+
   // ---------- 图鉴 ----------
   const PAL = [["#f6d9c9", "#cfe1f2", "#f9efe0"], ["#d9ead3", "#f5dfb8", "#eef4e4"], ["#dde3f6", "#f2cfd6", "#f5f0fa"], ["#f9e2b8", "#cfe6e0", "#fff3dc"], ["#e6d6f0", "#cde4f6", "#f6eefb"]];
   const palFor = (id) => PAL[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % PAL.length];
@@ -723,14 +871,14 @@
       return groups.map(([r, L]) => `<h3 class="xb-grp">${r}<small>${L.filter((d) => got[d.id]).length} / ${L.length}</small></h3><div class="xb-grid">${L.map(cell).join("")}</div>`).join(""); };
     const pcCell = (d) => got[d.id]
       ? `<button class="xb-cell" data-pc="${d.id}"><span class="xb-tier t${d.tier}">${tiers[d.tier]}</span><div class="thumb" style="background-image:${pcSrc(d.id) ? `url(${pcSrc(d.id)})` : fallbackBg(d.id)}"></div><p>${esc(d.place)}</p></button>`
-      : `<div class="xb-cell locked"><span class="xb-tier t${d.tier}">${tiers[d.tier]}</span><div class="thumb"><span class="q">?</span></div><p>还没去过</p></div>`;
+      : `<div class="xb-cell locked"><span class="xb-tier t${d.tier}">${tiers[d.tier]}</span><div class="thumb" style="background-image:${pcSrc(d.id) ? `url(${pcSrc(d.id)})` : fallbackBg(d.id)}"></div><p>${esc(d.place)}<br><span class="xb-count">还没去过</span></p></div>`;
     const svCell = (d) => got[d.id]
       ? `<button class="xb-cell" data-pc="${d.id}"><div class="thumb sq" style="background-image:url(${svSrc(d.id)})"></div><p>${esc(d.gift)}</p></button>`
-      : `<div class="xb-cell locked"><div class="thumb sq"><span class="q">?</span></div><p>？？？</p></div>`;
+      : `<div class="xb-cell locked"><div class="thumb sq" style="background-image:url(${svSrc(d.id)})"></div><p>${esc(d.gift)}<br><span class="xb-count">未收集</span></p></div>`;
     // 旅伴分两组：鸣潮、高能手办团；还没遇见的是剪影，名字先藏起来
     const chCell = (c) => met[c.id]
       ? `<button class="xb-cell ch" data-companion="${c.id}"><div class="thumb sq ch-img" style="background-image:url(${chSrc(c.id)})"></div><p>${esc(c.name)}<br><span class="xb-count">遇见 ${met[c.id]} 次</span></p></button>`
-      : `<div class="xb-cell ch locked"><div class="thumb sq ch-img shadow" style="background-image:url(${chSrc(c.id)})"></div><p>？？？</p></div>`;
+      : `<button class="xb-cell ch unmet" data-companion="${c.id}"><div class="thumb sq ch-img shadow" style="background-image:url(${chSrc(c.id)})"></div><p>${esc(c.name)}<br><span class="xb-count">未遇见</span></p></button>`;
     const grp = (from, title) => { const L = D.CHARS.filter((c) => (c.from || "ww") === from), n = L.filter((c) => met[c.id]).length;
       return `<h3 class="xb-grp">${title}<small>${n} / ${L.length}</small></h3><div class="xb-grid">${L.sort((a, b) => (met[b.id] ? 1 : 0) - (met[a.id] ? 1 : 0)).map(chCell).join("")}</div>`; };
     const chs = grp("ww", "鸣潮") + grp("fig", "高能手办团");
@@ -746,9 +894,14 @@
     let lastDay = "";
     const logs = hist.length ? `<ul class="xb-list xb-loglist">${hist.map((g, i) => { const k = day(g.at), h = k !== lastDay ? `<li class="xb-logday">${k}</li>` : ""; lastDay = k; return h + logItem(g, i); }).join("")}</ul><p class="sub">共 ${hist.length} 份礼物${hist.length >= 300 ? "（只保留最近 300 份）" : ""}</p>`
       : '<p class="sub">还没有领过礼物。</p>';
+    const dex = S.fishDex || {}, nF = Object.keys(dex).length;
+    const fishDex = `<p class="sub">钓到过 ${nF} / ${(D.FISH || []).length} 种鱼${S.fishing ? ` · 今天还能钓 ${S.fishing.left} 竿` : ""}</p>` + (D.FISH_TIERS || []).map((t) => { const L = D.FISH.filter((f) => f.tier === t.id);
+      return `<h3 class="xb-grp">${t.name}<small>${L.filter((f) => dex[f.id]).length} / ${L.length}</small></h3><div class="xb-grid">${L.map((f) => dex[f.id]
+        ? `<button class="xb-cell fishc t${t.id}" data-fish="${f.id}"><span class="xb-tier" style="background:${t.color};color:#fff">${t.name}</span><div class="thumb sq fpic">${fishPic(f)}</div><p>${esc(f.name)} · ¥${f.price}<br><span class="xb-count">钓到 ${dex[f.id].n} 次 · 最大 ${dex[f.id].best}cm</span></p></button>`
+        : `<button class="xb-cell fishc locked${t.id >= 3 ? " secret" : ""}" data-fish="${f.id}"><span class="xb-tier" style="background:${t.color};color:#fff">${t.name}</span><div class="thumb sq fpic">${fishPic(f)}</div><p>${esc(f.name)} · ¥${f.price}<br><span class="xb-count">${t.id >= 3 ? "钓上来才能看清它" : "未钓到"}</span></p></button>`).join("")}</div>`; }).join("");
     sheet(`<h2>小屋收藏</h2><p class="sub">去过 ${nPc} / ${D.DESTS.length} 个地方 · 遇见 ${nCh} / ${D.CHARS.length} 位旅伴</p>
-      <div class="xb-tabs"><button data-t="pc">明信片</button><button data-t="sv">纪念品</button><button data-t="ch">旅伴</button><button data-t="wish">许愿礼物</button><button data-t="log">礼物记录</button></div>
-      <div data-g="pc">${byRegion(pcCell)}</div><div data-g="sv">${byRegion(svCell)}</div><div data-g="log">${logs}</div><div data-g="ch">${chs}</div><div class="xb-grid" data-g="wish">${wishList}</div>`, (el) => {
+      <div class="xb-tabs"><button data-t="pc">明信片</button><button data-t="sv">纪念品</button><button data-t="ch">旅伴</button><button data-t="wish">许愿礼物</button><button data-t="fish">鱼塘图鉴</button><button data-t="log">礼物记录</button></div>
+      <div data-g="pc">${byRegion(pcCell)}</div><div data-g="sv">${byRegion(svCell)}</div><div data-g="fish">${fishDex}</div><div data-g="log">${logs}</div><div data-g="ch">${chs}</div><div class="xb-grid" data-g="wish">${wishList}</div>`, (el) => {
       const show = (t) => { tab = t; el.querySelectorAll("[data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === t)); el.querySelectorAll("[data-g]").forEach((g) => (g.hidden = g.dataset.g !== t)); };
       el.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => show(b.dataset.t)));
       el.querySelectorAll("[data-pc]").forEach((b) => b.addEventListener("click", () => {
@@ -756,23 +909,38 @@
         openPostcard(g, () => openAlbum(tab));
       }));
       el.querySelectorAll("[data-companion]").forEach(b => b.onclick = () => openCompanion(b.dataset.companion));
+      el.querySelectorAll("[data-fish]").forEach((b) => b.addEventListener("click", () => openFish(b.dataset.fish, () => openAlbum("fish"))));
       el.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => openPostcard(hist[Number(b.dataset.log)], () => openAlbum("log"))));
       show(tab);
     });
   }
 
-  function openCompanion(id) {
-    const c = CHAR[id];
-    if (!c || !S.meets?.[id]) return;
+  const heroCache = {};
+  async function heroInfo(id) { // 手办团：figures-data/heroes/<id>.json（职业、阵营、一句台词、人物简介、声优）
+    const hid = /^fig-(\d+)$/.exec(id)?.[1]; if (!hid) return null;
+    if (!(hid in heroCache)) { try { const r = await fetch(`figures-data/heroes/${hid}.json`); heroCache[hid] = r.ok ? await r.json() : null; } catch { heroCache[hid] = null; } }
+    return heroCache[hid];
+  }
+  async function openCompanion(id) {
+    const c = CHAR[id]; if (!c) return;
+    const met = S.meets?.[id] || 0;
     const visits = S.history.filter(g => g.meet === id && DEST[g.dest]);
     const related = D.DESTS.find(d => d.meet === id);
-    const intro = visits.length ? c.line.replace("{place}", DEST[visits[0].dest].place) : c.line.replace("在{place}", "旅途中");
-    sheet(`<h2>${esc(c.name)}</h2><p class="sub">遇见 ${S.meets[id]} 次${related ? ` · 常在${esc(related.place)}遇见` : ""}</p>
-      <p class="xb-wish-card">${esc(intro)}</p>
-      ${visits.length ? `<ul class="xb-list">${visits.map((g,i)=>`<li><button class="xb-link" data-companion-visit="${i}">${esc(DEST[g.dest].place)}</button><span>${md(g.at)}</span></li>`).join("")}</ul>` : ""}
+    const h = c.from === "fig" ? await heroInfo(id) : null;
+    const src = chSrc(id), from = c.from === "fig" ? "高能手办团" : "鸣潮";
+    const meetLine = met ? (visits.length ? c.line.replace("{place}", DEST[visits[0].dest].place) : c.line.replace("在{place}", "旅途中")) : "";
+    const facts = h ? [h.profession?.name && ["职业", h.profession.name], h.brand?.name && ["阵营", h.brand.name], h.cv?.zh && ["中文配音", h.cv.zh], h.cv?.ja && ["日文配音", h.cv.ja]].filter(Boolean) : [];
+    sheet(`<h2>${esc(c.name)}</h2><p class="sub">来自《${from}》 · ${met ? `遇见 ${met} 次` : "还没遇见"}${related ? ` · 常在${esc(related.place)}出没` : ""}</p>
+      <div class="xb-big">${src ? `<div class="xb-ch-portrait${met ? "" : " unmet"}" style="background-image:url(${src})"></div>` : ""}<div style="flex:1;min-width:0">
+        ${h?.tagline ? `<p class="xb-wish-card" style="margin-top:0">「${esc(h.tagline)}」</p>` : ""}
+        ${facts.length ? `<ul class="xb-list">${facts.map(([k, v]) => `<li><span>${k}</span><span>${esc(v)}</span></li>`).join("")}</ul>` : ""}
+      </div></div>
+      ${h?.story ? `<div class="xb-sec"><h3>人物简介</h3><p class="xb-ch-story">${esc(h.story).replace(/\n/g, "<br>")}</p></div>` : ""}
+      ${met ? `<div class="xb-sec"><h3>雪宝的旅记</h3><p class="xb-wish-card">${esc(meetLine)}</p></div>` : `<p class="xb-wish-card">还没在旅途中遇见${esc(c.name)}。雪宝每次出门都有机会碰到旅伴，没见过的会优先遇见哦。</p>`}
+      ${visits.length ? `<div class="xb-sec"><h3>在哪里遇见过</h3><ul class="xb-list">${visits.map((g, i) => `<li><button class="xb-link" data-companion-visit="${i}">${esc(DEST[g.dest].place)}</button><span>${md(g.at)}</span></li>`).join("")}</ul></div>` : ""}
       <div class="xb-row"><button id="companionBack" class="xb-btn ghost">返回旅伴</button></div>`, el => {
-      el.querySelector("#companionBack").onclick=()=>openAlbum("ch");
-      el.querySelectorAll("[data-companion-visit]").forEach(b=>b.onclick=()=>openPostcard(visits[Number(b.dataset.companionVisit)],()=>openCompanion(id)));
+      el.querySelector("#companionBack").onclick = () => openAlbum("ch");
+      el.querySelectorAll("[data-companion-visit]").forEach(b => b.onclick = () => openPostcard(visits[Number(b.dataset.companionVisit)], () => openCompanion(id)));
     });
   }
   // ---------- 地点图鉴（地球仪） ----------
@@ -1101,7 +1269,17 @@
       stick: { who: "husky", text: "汪！（它觉得自己立了大功，原地转了三圈）", choices: [{ t: "真棒", end: true }] },
       lost: { who: "husky", text: "（它想了想，躺下来露出肚皮。意思是：球的事就算了吧）", choices: [{ t: "好吧，揉揉肚子", end: true }] } }
   };
-  function talkPet(kind) { vn(PET_TALK[PET_TALK[kind] ? kind : "cat"]); }
+  function talkPet(kind) {
+    const k = PET_TALK[kind] ? kind : "cat", base = PET_TALK[k], ex = window.XBHall?.hall?.extras;
+    // 每只小动物都能选“跟我走”：跟着雪宝在屋里、花园到处走；再说一次“不用跟着啦”就回去自己玩
+    const follow = ex?.isFollow?.(kind);
+    const script = { ...base, start: { ...base.start, choices: () => [
+      follow ? { t: "不用跟着啦，去玩吧", act: () => { ex?.setFollow?.(kind, false); say(kind === "husky" ? "它摇着尾巴跑开了～" : kind === "cat" ? "它伸了个懒腰，慢悠悠走开了。" : "它蹦蹦跳跳地回去了。"); } }
+             : { t: "跟我走吧", act: () => { ex?.setFollow?.(kind, true); say(kind === "husky" ? "汪！它兴奋地贴在你脚边～" : kind === "cat" ? "喵～它竖着尾巴跟上来了。" : "它一蹦一蹦地跟上来了！"); } },
+      { t: "看看它的小档案", act: () => openPetProfile(kind) },
+      ...base.start.choices] } };
+    vn(script);
+  }
 
   // ---------- 打开背包 ----------
   const layer = $("openLayer");

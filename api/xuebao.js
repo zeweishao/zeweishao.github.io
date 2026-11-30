@@ -12,6 +12,9 @@
  *        op=queue {title, text}       定向投递：下一次回家一定带回这个
  *        op=unqueue {id}              撤回定向投递
  *        op=check                     只验证口令
+ *   POST /api/xuebao {action:"fish", role:"雪", op:"cast"}      睡莲池钓鱼：扣 ¥5 鱼饵、每天 20 竿（纽约日期），服务器先定好是哪条鱼
+ *   POST /api/xuebao {action:"fish", role:"雪", op:"reel", id, ok}  小游戏结束：ok=true 钓上来按价卖进存钱罐（不算每周 520）
+ *   POST /api/xuebao {action:"pet", op:"rename", kind, name}   给小动物改昵称（两个人看到的一样）
  *
  * 规则：从第一次进门领礼物那一刻才开始计时（之前门口只放一份见面礼）。
  *       之后每 5 小时完成一趟旅行，最多攒 3 份；攒满后雪宝在家等，不会丢。
@@ -132,8 +135,18 @@ const freshState = (now) => ({
   meets: {},
   history: [],
   queue: [],
-  wishes: []
+  wishes: [],
+  fishing: { day: "", casts: 0, pending: null },
+  fishDex: {},
+  fishLog: [],
+  pets: {}
 });
+const nyDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+const fishState = (s, now) => {
+  s.fishing ||= { day: "", casts: 0, pending: null }; s.fishDex ||= {}; s.fishLog ||= [];
+  const d = nyDay(now); if (s.fishing.day !== d) { s.fishing.day = d; s.fishing.casts = 0; }
+  return s.fishing;
+};
 
 // ---------- 计算 ----------
 // 没开始时门口固定一份见面礼，不攒、不计时
@@ -254,6 +267,10 @@ const view = (s, now, extra = {}) => {
     coupons: s.coupons.slice(0, 40),
     collection: s.collection, meets: s.meets,
     history: s.history.slice(0, 300),
+    fishing: (() => { const f = s.fishing || {}, today = f.day === nyDay(now) ? f.casts : 0; return { bait: DATA.FISH_BAIT, daily: DATA.FISH_DAILY, used: today, left: Math.max(0, DATA.FISH_DAILY - today) }; })(),
+    fishDex: s.fishDex || {},
+    fishLog: (s.fishLog || []).slice(0, 60),
+    pets: s.pets || {},
     wishes: (s.wishes || []).map(wishOut),
     queued: s.queue.length,
     adminEnabled: Boolean(process.env.XUEBAO_PASSWORD),
@@ -305,6 +322,61 @@ async function handle(req, res) {
     s.wallet.ledger = s.wallet.ledger.slice(0, 300);
     await store.save(s);
     sendJson(res, 200, view(s, now, { wish: wishOut(entry) }));
+    return;
+  }
+
+  if (body.action === "fish") {
+    // 鱼饵用雪雪存钱罐里的钱，所以只有雪雪能钓
+    if (body.role !== "雪") { sendJson(res, 403, { error: "鱼饵要用雪雪存钱罐里的钱，让雪雪来钓吧。" }); return; }
+    const f = fishState(s, now);
+    if (body.op === "cast") {
+      if (f.casts >= DATA.FISH_DAILY) { sendJson(res, 409, { ...view(s, now), error: `今天的 ${DATA.FISH_DAILY} 竿都钓完啦，明天再来。` }); return; }
+      if (s.wallet.balance < DATA.FISH_BAIT - 0.001) { sendJson(res, 409, { ...view(s, now), error: `存钱罐里不够买鱼饵了（要 ¥${DATA.FISH_BAIT}）。` }); return; }
+      let r = Math.random(), tier = DATA.FISH_TIERS[0];
+      for (const T of DATA.FISH_TIERS) { if (r < T.w) { tier = T; break; } r -= T.w; }
+      const fish = pick(DATA.FISH.filter((x) => x.tier === tier.id));
+      const cm = Math.round(rand(fish.cm[0], fish.cm[1]) * 10) / 10;
+      f.casts += 1; f.pending = { id: uid(), fish: fish.id, cm, at: now };
+      s.wallet.balance = round2(s.wallet.balance - DATA.FISH_BAIT);
+      s.wallet.ledger.unshift({ at: now, delta: -DATA.FISH_BAIT, note: "钓鱼 · 鱼饵", kind: "fish" });
+      s.wallet.ledger = s.wallet.ledger.slice(0, 300);
+      await store.save(s);
+      sendJson(res, 200, view(s, now, { cast: { id: f.pending.id, tier: tier.id, zone: tier.zone, speed: tier.speed } }));
+      return;
+    }
+    if (body.op === "reel") {
+      const pd = f.pending;
+      if (!pd || pd.id !== body.id) { sendJson(res, 404, { ...view(s, now), error: "这一竿已经结束了。" }); return; }
+      f.pending = null;
+      const fish = DATA.FISH.find((x) => x.id === pd.fish);
+      if (!fish) { await store.save(s); sendJson(res, 200, view(s, now, { reel: { ok: false } })); return; } // 鱼种改过名的旧竿
+      const ok = body.ok === true && now - pd.at < 3 * 60 * 1000;
+      let out = { ok, fish: fish.id, cm: pd.cm };
+      if (ok) {
+        const d = s.fishDex[fish.id] || { n: 0, first: now, best: 0 };
+        out.isNew = !d.n; out.best = pd.cm > d.best;
+        d.n += 1; d.best = Math.max(d.best, pd.cm); s.fishDex[fish.id] = d;
+        s.wallet.balance = round2(s.wallet.balance + fish.price);
+        s.wallet.ledger.unshift({ at: now, delta: fish.price, note: `钓到${fish.name}（${pd.cm}cm）`, kind: "fish" });
+        s.wallet.ledger = s.wallet.ledger.slice(0, 300);
+        out.price = fish.price;
+      }
+      s.fishLog.unshift({ at: now, fish: fish.id, cm: pd.cm, ok, price: ok ? fish.price : 0 }); s.fishLog = s.fishLog.slice(0, 200);
+      await store.save(s);
+      sendJson(res, 200, view(s, now, { reel: out }));
+      return;
+    }
+    sendJson(res, 400, { error: "未知操作。" }); return;
+  }
+
+  if (body.action === "pet") {
+    const kinds = ["cat", "bunny", "husky"];
+    if (body.op !== "rename" || !kinds.includes(body.kind)) { sendJson(res, 400, { error: "未知操作。" }); return; }
+    const name = String(body.name || "").replace(/\s+/g, " ").trim().slice(0, 8);
+    s.pets ||= {}; s.pets[body.kind] = { ...(s.pets[body.kind] || {}), name, at: now };
+    if (!name) delete s.pets[body.kind].name;
+    await store.save(s);
+    sendJson(res, 200, view(s, now));
     return;
   }
 

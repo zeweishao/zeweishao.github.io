@@ -819,7 +819,7 @@ body.hall .xb-stage, body.hall .xb-ctl, body.hall .xb-joy, body.hall .xb-gift, b
 .xb-grp { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 2px 8px; font-size: 15px; color: #6b3a4a; }
 .xb-grp small { font-size: 12px; color: var(--ink-soft); font-weight: 400; }
 .xb-cell.ch .ch-img { background-size: contain; background-repeat: no-repeat; background-position: 50% 15%; background-color: #fff6f0; }
-.xb-cell.ch .ch-img.shadow { filter: brightness(0) opacity(.18); }
+.xb-cell.ch .ch-img.shadow { filter: grayscale(1) contrast(.85) brightness(1.05) opacity(.5); } /* 未遇见：灰色外形 */
 
 /* 泽泽的对话卡 */
 .xb-ze { text-align: center; }
@@ -915,3 +915,68 @@ body.hall .xb-stage, body.hall .xb-ctl, body.hall .xb-joy, body.hall .xb-gift, b
 .xb-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .xb-tabs::-webkit-scrollbar { display: none; }
 .xb-tabs button { white-space: nowrap; flex: 0 0 auto; }
+
+/* ---------- 睡莲池钓鱼 ---------- */
+.xb-fish { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); z-index: 60;
+  background: rgba(253, 248, 240, .97); border-radius: 18px; box-shadow: 0 10px 30px rgba(60, 40, 50, .25); padding: 12px 14px 14px; color: var(--ink, #2a2733); touch-action: none; user-select: none; -webkit-user-select: none; }
+.xb-fish .fh { display: flex; align-items: baseline; gap: 8px; }
+.xb-fish .fh b { font-size: 15px; color: #6b3a4a; }
+.xb-fish .fh span { flex: 1; font-size: 12px; color: var(--ink-soft, #7a7380); }
+.xb-fish .fh i { font-style: normal; font-weight: 700; color: #c0506f; }
+.xb-fish .fx { border: 0; background: none; font-size: 22px; line-height: 1; color: #8a7f86; cursor: pointer; }
+.xb-fish .fbody { margin-top: 8px; }
+.xb-fish .fmsg { font-size: 13.5px; line-height: 1.6; margin: 6px 0 10px; text-align: center; }
+.xb-fish .fsub { font-size: 12px; color: var(--ink-soft, #7a7380); text-align: center; margin: 6px 0 0; }
+.xb-fish .frow { display: flex; gap: 8px; justify-content: center; }
+.xb-fish .fbob { text-align: center; font-size: 26px; animation: fbob 1.4s ease-in-out infinite; }
+@keyframes fbob { 50% { transform: translateY(5px); } }
+.xb-fish .fgame { display: flex; gap: 14px; justify-content: center; align-items: stretch; height: 210px; cursor: pointer; }
+.xb-fish .fbar { position: relative; width: 46px; border-radius: 23px; background: linear-gradient(#cfe7ef, #8fc3d6); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .15); overflow: hidden; }
+.xb-fish .fzone { position: absolute; left: 4px; right: 4px; border-radius: 16px; background: rgba(255, 213, 107, .55); border: 2px solid #e8b53a; transition: background .15s; }
+.xb-fish .fzone.on { background: rgba(255, 213, 107, .95); box-shadow: 0 0 10px #ffd56b; }
+.xb-fish .fptr { position: absolute; left: 50%; width: 30px; height: 14px; margin-left: -15px; border-radius: 7px; background: linear-gradient(#fff 50%, #ef5a6f 50%); border: 2px solid #8a3344; }
+.xb-fish .fprog { position: relative; width: 14px; border-radius: 7px; background: #eadfd6; overflow: hidden; }
+.xb-fish .fprog i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#8fd18a, #4fae6a); border-radius: 7px; }
+.xb-fish .fight.shake .fgame { animation: fshake .12s linear infinite; }
+@keyframes fshake { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+.xb-fish .fcatch { display: flex; gap: 14px; align-items: center; margin: 6px 0 12px; }
+.xb-fish .fcatch .fpic { width: 120px; height: 90px; flex: 0 0 auto; display: grid; place-items: center; background: radial-gradient(#fff, #f3e9df); border-radius: 14px; animation: fpop .5s cubic-bezier(.3, 1.6, .5, 1); }
+.xb-fish .fcatch .fpic img, .xb-fish .fcatch .fpic svg { max-width: 100%; max-height: 100%; }
+@keyframes fpop { from { transform: scale(.3) rotate(-20deg); } }
+.xb-fish .fcatch h3 { margin: 4px 0 2px; font-size: 18px; }
+.xb-fish .fcatch p { margin: 2px 0; font-size: 12.5px; }
+.xb-fish .fnote { color: var(--ink-soft, #7a7380); }
+.xb-fish .fprice b { color: #c0506f; font-size: 15px; }
+.xb-fish .ftier, .xb-fish .fnew { display: inline-block; font-size: 11px; color: #fff; padding: 1px 8px; border-radius: 999px; margin-right: 4px; }
+.xb-fish .fnew { background: #ef5a6f; }
+.xb-fish .t4 .fpic { box-shadow: 0 0 0 2px #e0a325, 0 0 16px rgba(224, 163, 37, .6); }
+.xb-cell.fishc .fpic { display: grid; place-items: center; background: radial-gradient(#fff, #f3ece4); }
+.xb-cell.fishc .fpic svg, .xb-cell.fishc .fpic img { width: 86%; }
+/* 钓鱼时把摇杆和右下角按钮收起来，免得手一碰就走开 */
+.xb-fishing .xb-ctl, .xb-fishing .xb-joy, .xb-fishing .xb-ctl-act { display: none !important; }
+
+.xb-cell.ch.unmet p { color: var(--ink-soft, #7a7380); }
+.xb-cell.ch.unmet .xb-count { display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 999px; background: #ece6df; color: #8f8790; }
+.xb-ch-portrait { width: 130px; height: 170px; flex: 0 0 auto; border-radius: 14px; background: #fff6f0 center 12% / contain no-repeat; }
+.xb-ch-portrait.unmet { filter: grayscale(1) contrast(.85) opacity(.5); }
+.xb-ch-story { font-size: 13.5px; line-height: 1.75; margin: 0; }
+.xb-cell.locked .thumb { filter: grayscale(1) contrast(.85) opacity(.45); }
+.xb-cell.locked p { color: var(--ink-soft, #7a7380); }
+/* 鱼：详情页、稀有/传说的高光、没钓到的黑影 */
+.xb-cell.fishc.secret .fpic img { filter: brightness(0) opacity(.28); }
+.xb-cell.fishc.t3 { box-shadow: 0 0 0 2px #a66ad6, 0 4px 14px rgba(166, 106, 214, .25); }
+.xb-cell.fishc.t4 { box-shadow: 0 0 0 2px #e0a325, 0 0 18px rgba(224, 163, 37, .45); background: linear-gradient(160deg, #fff8e1, #fffdf6); }
+.xb-cell.fishc.t4 .fpic { animation: fglow 2.4s ease-in-out infinite; }
+@keyframes fglow { 50% { filter: drop-shadow(0 0 8px rgba(255, 200, 80, .8)); } }
+.xb-fishhero { display: grid; place-items: center; height: 220px; margin: 6px 0 10px; border-radius: 16px; background: radial-gradient(#fff, #f3ece4); }
+.xb-fishhero img, .xb-fishhero svg { max-width: 92%; max-height: 210px; }
+.xb-fishhero.t3 { background: radial-gradient(#fff, #efe3f7); }
+.xb-fishhero.t4 { background: radial-gradient(#fffbe6, #f6e2ad); box-shadow: inset 0 0 30px rgba(224, 163, 37, .35); }
+.xb-fishhero.locked img { filter: grayscale(1) opacity(.45); }
+.xb-fishhero.secret img { filter: brightness(0) opacity(.3); }
+.ftag { display: inline-block; color: #fff; font-size: 11px; padding: 1px 8px; border-radius: 999px; margin-right: 4px; }
+.xb-fish .fbanner { text-align: center; font-weight: 700; letter-spacing: .2em; margin: 2px 0 6px; font-size: 15px; animation: fpop .5s cubic-bezier(.3, 1.6, .5, 1); }
+.xb-fish .fbanner.t3 { color: #8a4bc0; }
+.xb-fish .fbanner.t4 { font-size: 20px; color: #fff; background: linear-gradient(90deg, #f6c84a, #ff8a3d, #f6c84a); border-radius: 12px; padding: 6px 0; text-shadow: 0 1px 2px rgba(120, 60, 0, .5); box-shadow: 0 0 20px rgba(246, 200, 74, .7); }
+.xb-fish .t3 .fpic { box-shadow: 0 0 0 2px #a66ad6, 0 0 14px rgba(166, 106, 214, .5); }
+.xb-fish .t4 .fpic { background: radial-gradient(#fffbe6, #f6d77a); animation: fpop .5s cubic-bezier(.3, 1.6, .5, 1), fglow 1.6s ease-in-out infinite; }

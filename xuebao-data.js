@@ -171,7 +171,41 @@
     { id: "kite", icon: "🪁", name: "春风纸鸢", note: "线的另一头，一直在我手里。" },
     { id: "ring", icon: "💍", name: "草编戒指", note: "先用这个占个位置，以后换真的。" }
   ];
-  const api = { DESTS, CHARS, WISH_CARDS, WISH_GIFTS, WISH_LUCK, WISH_SEED, WISH_COST: 5, LINES, WEATHERS, weatherAt, TRIP_HOURS: 5, MAX_READY: 3, WEEK_CAP: 520, FRAG_TARGET: 99 };
+  // ---------- 睡莲池钓鱼：鱼饵 ¥5 一竿，每天 20 竿；钓上来的鱼按价卖进存钱罐（不算在每周 520 里） ----------
+  // 稀有度：权重、完美区间占进度条多高（越稀有越窄）、鱼在条上跑多快。
+  // 一条鱼的期望价约 ¥6.4：0.38×3.9 + 0.33×7 + 0.21×8.75 + 0.08×10
+  const FISH_TIERS = [
+    { id: 1, name: "普通", w: 0.38, zone: 0.30, speed: 0.55, color: "#9aa5b1" },
+    { id: 2, name: "少见", w: 0.33, zone: 0.25, speed: 0.75, color: "#5b9bd5" },
+    { id: 3, name: "稀有", w: 0.21, zone: 0.21, speed: 0.95, color: "#a66ad6" },
+    { id: 4, name: "传说", w: 0.08, zone: 0.18, speed: 1.15, color: "#e0a325" }
+  ];
+  const FISH = [
+    { id: "shrimp", tier: 1, name: "小虾米", price: 1, cm: [3, 6], c: ["#f4b8a0", "#e98a6f"], note: "一只透明的小虾，钳子还在挥。池塘里最多的小居民，常常被当成鱼饵的“同行”。" },
+    { id: "minnow", tier: 1, name: "麦穗鱼", price: 3, cm: [6, 10], c: ["#c9c6b4", "#8d8a76"], note: "身上一排小黑点，像撒了把芝麻。成群结队地在浅水里打转，胆子很小。" },
+    { id: "crucian", tier: 1, name: "小鲫鱼", price: 3, cm: [8, 14], c: ["#c7c3a8", "#9b9670"], note: "圆滚滚的小家伙，最爱在睡莲叶底下打盹。" },
+    { id: "whitebait", tier: 1, name: "白条", price: 4, cm: [10, 16], c: ["#e6ecf0", "#a9b6bf"], note: "一道银光，游得飞快。一眨眼就从这头窜到了那头。" },
+    { id: "loach", tier: 1, name: "泥鳅", price: 4, cm: [10, 18], c: ["#b39a70", "#7a6646"], note: "滑溜溜的，差点从手里溜走。下雨前会在水里翻来翻去。" },
+    { id: "carp", tier: 1, name: "鲫鱼", price: 5, cm: [14, 22], c: ["#c4b78f", "#8f8260"], note: "个头不小，沉甸甸的。池塘里的老住户，见过好几场雪。" },
+    { id: "tilapia", tier: 1, name: "罗非鱼", price: 5, cm: [15, 24], c: ["#8fa0a8", "#5d6d75"], note: "鳍上有一圈细细的花纹，脾气倔，咬钩就不松口。" },
+    { id: "grass", tier: 1, name: "草鱼", price: 6, cm: [20, 35], c: ["#a3b07c", "#6d7a4c"], note: "力气好大，钓上来手都酸了。最爱啃池边的水草。" },
+    { id: "koi", tier: 2, name: "红白锦鲤", price: 7, cm: [20, 34], c: ["#ffffff", "#e8503a"], note: "红白两色，像一朵游动的山茶。据说钓到它这一天会有好事。" },
+    { id: "goldfish", tier: 2, name: "小金鱼", price: 6, cm: [6, 12], c: ["#f6a53a", "#e06b1f"], note: "尾巴像一条飘起来的纱裙，游起来一扭一扭的。" },
+    { id: "catfish", tier: 2, name: "黄颡鱼", price: 7, cm: [14, 22], c: ["#d8b44a", "#7a5a22"], note: "会“嘎嘎”地叫，像在抗议。胡子比脾气还长。" },
+    { id: "mandarin", tier: 2, name: "鳜鱼", price: 8, cm: [18, 30], c: ["#c9b36a", "#5f4e2a"], note: "桃花流水鳜鱼肥。背上的刺很扎手，要小心拿。" },
+    { id: "trout", tier: 2, name: "虹鳟", price: 7, cm: [18, 30], c: ["#c8cfd6", "#e1788a"], note: "身侧一道彩虹色的光，太阳底下会闪。" },
+    { id: "perch", tier: 2, name: "鲈鱼", price: 7, cm: [20, 32], c: ["#b9c2a6", "#56604a"], note: "背上的刺立起来，很神气。是池塘里的小霸王。" },
+    { id: "crayking", tier: 2, name: "小龙虾王", price: 7, cm: [12, 18], c: ["#e0533c", "#9c2a1e"], note: "钳子比脑袋还大，头顶好像还戴着一顶小王冠，很不服气。" },
+    { id: "sakurakoi", tier: 3, name: "樱吹雪锦鲤", price: 9, cm: [24, 38], c: ["#fde3ea", "#f08ca8"], note: "只在樱花落进池子的那几天出现。一甩尾，就卷起一阵花瓣雪——看见它的人，会想起最喜欢的那个人。" },
+    { id: "peacock", tier: 3, name: "孔雀翎鱼", price: 8, cm: [8, 14], c: ["#5fb4e6", "#2f9a7a"], note: "一开屏，尾巴上就睁开几十只“眼睛”。爱漂亮，每次被钓上来都要先摆个造型。" },
+    { id: "moonlantern", tier: 3, name: "月影灯笼鱼", price: 9, cm: [10, 16], c: ["#2c2f6e", "#f6d77a"], note: "额前提着一盏小灯笼，夜里在池底给迷路的小鱼照路。鳍是一弯一弯的新月。" },
+    { id: "starkoi", tier: 3, name: "星河锦鲤", price: 9, cm: [30, 48], c: ["#2c3a6e", "#f6e27a"], note: "身上落满了星星，尾巴拖着一条小银河。传说它游过的地方，第二天都是晴天。" },
+    { id: "dragon", tier: 4, name: "金鳞龙鲤", price: 10, cm: [60, 90], c: ["#f6c84a", "#c8531e"], note: "跃过龙门的那一条，已经长出了龙角和龙须，周身绕着祥云。能钓到它，是老天特别偏心你。" },
+    { id: "phoenix", tier: 4, name: "凤羽仙鱼", price: 10, cm: [50, 80], c: ["#ff7a45", "#f6c84a"], note: "带着凤凰的血统，尾羽像燃着一团温柔的火。据说它一出水，池边的花会一起开。" },
+    { id: "duckgod", tier: 4, name: "鸭神", price: 10, cm: [20, 30], c: ["#ffd84a", "#f39b2a"], note: "传说是绘梨衣的小黄鸭成了仙，头顶光环、背上长着小翅膀，会“嘎”地一声保佑你。" }
+  ];
+  const FISH_BAIT = 5, FISH_DAILY = 20;
+  const api = { DESTS, CHARS, WISH_CARDS, WISH_GIFTS, WISH_LUCK, WISH_SEED, WISH_COST: 5, FISH, FISH_TIERS, FISH_BAIT, FISH_DAILY, LINES, WEATHERS, weatherAt, TRIP_HOURS: 5, MAX_READY: 3, WEEK_CAP: 520, FRAG_TARGET: 99 };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.XUEBAO_DATA = api;
 })(typeof window !== "undefined" ? window : globalThis);

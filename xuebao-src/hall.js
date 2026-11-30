@@ -90,7 +90,7 @@ function start() {
   // 旅行中、回来在门口等开背包时，也能自己走来走去看看（不经过游戏那边记位置）
   const exploringTrip = () => live && (G()?.role === "泽" ||
     (["away", "back", "waiting"].includes(G()?.phase) && stage.dataset.phase === G()?.phase));
-  const canMove = () => live && (G()?.role === "泽" || stage.dataset.xbModel === "ready") && (G()?.phase === "home" || exploringTrip());
+  const canMove = () => live && !document.body.classList.contains("xb-fishing") && (G()?.role === "泽" || stage.dataset.xbModel === "ready") && (G()?.phase === "home" || exploringTrip());
   let lastKey = "", lastCls = "", wasDrag = false, exploredTrip = false;
   let tripDrag = null;
 
