@@ -108,6 +108,7 @@ export function buildFigureHouse(THREE, scene, { heightAt, GLTFLoader, maxAniso,
   const star = add(new THREE.ExtrudeGeometry(st, { depth: 0.03, bevelEnabled: false }).center(), starM, 0, 3.8, 0);
   const lamp = new THREE.PointLight("#ffd6ac", 0.35, 4.25, 2); lamp.position.set(0, 1.98, 0); root.add(lamp);
 
+  const texLoader = new THREE.TextureLoader();
   // 一圈底座 + 玻璃罩 + 名牌；门那一侧空出来
   const slots = [], N2 = FAVORITES.length, gap = 1.1, span = Math.PI * 2 - gap;
   FAVORITES.forEach(([id, name], i) => {
@@ -121,8 +122,13 @@ export function buildFigureHouse(THREE, scene, { heightAt, GLTFLoader, maxAniso,
     add(new THREE.SphereGeometry(0.16, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), glass, 0, 1.19, 0, { parent: g });
     add(new THREE.TorusGeometry(0.16, 0.012, 6, 28).rotateX(Math.PI / 2), gold, 0, 0.72, 0, { parent: g, cast: false });
     const plate = canvasTex(192, 56, (c, w, h) => { c.fillStyle = "#fffaf2"; c.fillRect(0, 0, w, h); c.fillStyle = "#8a4b5a"; c.font = "600 26px 'PingFang SC','Noto Sans SC',sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(name, w / 2, h / 2 + 1); });
-    add(new THREE.PlaneGeometry(0.2, 0.058), std({ map: plate, roughness: 0.6 }), 0, 0.5, 0.176, { parent: g, cast: false, rx: -0.12 });
-    slots.push({ id, name, g, loaded: false });
+    // 底座是上细下粗的圆柱，平板名牌中间会陷进去（看着缺一块）；改成贴着柱面弯过去的一圈小带子
+    const pl = 0.2 / 0.184;
+    add(new THREE.CylinderGeometry(0.1826, 0.1856, 0.058, 24, 1, true, -pl / 2, pl), std({ map: plate, roughness: 0.6 }), 0, 0.5, 0, { parent: g, cast: false });
+    // 在外面看：玻璃罩里放一张手办立绘（透明底的纸片人，永远面向镜头），几乎不花性能；走进手办屋才换成 3D 模型
+    const pid = String(id).slice(1), bb = new THREE.Sprite(new THREE.SpriteMaterial({ map: texLoader.load(`${BASE}thumbs/media/portraits/${pid}-${pid}.webp`, (t) => { const im = t.image; if (im?.width) bb.scale.set(0.38 * im.width / im.height, 0.38, 1); }), transparent: true, alphaTest: 0.05 }));
+    bb.material.map.colorSpace = THREE.SRGBColorSpace; bb.position.set(0, 0.715 + 0.19, 0); bb.scale.set(0.3, 0.38, 1); bb.userData.noHit = true; g.add(bb);
+    slots.push({ id, name, g, bb, obj: null, loaded: false });
   });
 
   // 手办模型：卡通材质按手办页的做法修一下（皮肤别发灰），缩到 0.38 高站在底座上
@@ -140,19 +146,30 @@ export function buildFigureHouse(THREE, scene, { heightAt, GLTFLoader, maxAniso,
       });
     });
   }
-  let queue = null;
+  // 分区：进手办屋 enter() 才加载 3D 手办（第二次进有浏览器缓存，很快），出来 leave() 把模型和贴图都释放掉
+  let queue = null, gen = 0, inside = false;
   function loadAll() {
-    if (queue) return; queue = slots.slice();
+    if (queue) return; queue = slots.filter((s) => !s.loaded); const my = gen;
     const next = () => {
-      const s = queue.shift(); if (!s) return;
+      const s = queue?.shift(); if (!s || my !== gen) return;
       loader.load(`${BASE}models/${s.id}/original.glb`, (gl) => {
+        if (my !== gen) { freeObj(gl.scene); return; }
         const o = gl.scene; animeLook(o);
         const b = new THREE.Box3().setFromObject(o), h = b.max.y - b.min.y || 1, k = 0.38 / h;
         o.scale.setScalar(k); o.position.set(-(b.min.x + b.max.x) / 2 * k, 0.715 - b.min.y * k, -(b.min.z + b.max.z) / 2 * k);
-        s.g.add(o); s.loaded = true; next();
+        s.g.add(o); s.obj = o; s.loaded = true; s.bb.visible = false; next();
       }, undefined, () => next());
     };
     next(); next(); // 两个两个并行
+  }
+  function freeObj(o) {
+    o.traverse((m) => { if (!m.isMesh) return; m.geometry?.dispose(); [].concat(m.material).forEach((mat) => { if (!mat) return; for (const k in mat) if (mat[k]?.isTexture) mat[k].dispose(); mat.dispose(); }); });
+    o.removeFromParent();
+  }
+  function enter() { inside = true; loadAll(); }
+  function leave() {
+    inside = false; gen++; queue = null;
+    slots.forEach((s) => { if (s.obj) freeObj(s.obj); s.obj = null; s.loaded = false; s.bb.visible = true; });
   }
 
   function walk(map) {
@@ -164,8 +181,7 @@ export function buildFigureHouse(THREE, scene, { heightAt, GLTFLoader, maxAniso,
   const _w = new THREE.Vector3();
   function update(dt, t, env, xbPos) {
     star.rotation.y = t * 0.7;
-    if (!queue && xbPos && Math.hypot(xbPos.x - C.x, xbPos.z - C.z) < 14) loadAll();
-    slots.forEach((s, i) => { const f = s.g.children[s.g.children.length - 1]; if (s.loaded) f.rotation.y = Math.sin(t * 0.4 + i) * 0.35; });
+    slots.forEach((s, i) => { if (s.obj) s.obj.rotation.y = Math.sin(t * 0.4 + i) * 0.35; });
     lamp.intensity = env.night ? 3.0 : env.dusk ? 1.45 : 0.35;
   }
   const doorPt = P(DOOR, RAD + 0.55);
@@ -173,5 +189,7 @@ export function buildFigureHouse(THREE, scene, { heightAt, GLTFLoader, maxAniso,
     ...slots.map((s) => ({ id: "fig-" + s.id, name: s.name, icon: "🎀", href: `figures.html#figure-${s.id}`, at: [0, 0, 0], noMarker: true, pick: [s.g], lines: [`${s.name}在这里！`, "这是你最喜欢的她。"] })),
     { id: "figures", name: "手办屋", icon: "🍡", href: "figures.html", at: [C.x, y0 + 3.15, C.z], pick: [...posts, star], lines: ["这里住着你最喜欢的她们。", "要轻轻地看哦～"], door: { x: C.x + doorPt[0], z: C.z + doorPt[1] } }
   ];
-  return { root, spots, walk, update, loadAll, blockers: posts };
+  // 人在不在屋里（离中心多远）；进出有一点缓冲，免得在门口来回切
+  const distTo = (p) => Math.hypot(p.x - C.x, p.z - C.z);
+  return { root, spots, walk, update, loadAll, enter, leave, get inside() { return inside; }, center: { x: C.x, y: y0, z: C.z }, distTo, blockers: posts };
 }

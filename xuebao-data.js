@@ -175,10 +175,10 @@
   // 稀有度：权重、完美区间占进度条多高（越稀有越窄）、鱼在条上跑多快。
   // 一条鱼的期望价约 ¥6.4：0.38×3.9 + 0.33×7 + 0.21×8.75 + 0.08×10
   const FISH_TIERS = [
-    { id: 1, name: "普通", w: 0.38, zone: 0.30, speed: 0.55, color: "#9aa5b1" },
-    { id: 2, name: "少见", w: 0.33, zone: 0.25, speed: 0.75, color: "#5b9bd5" },
-    { id: 3, name: "稀有", w: 0.21, zone: 0.21, speed: 0.95, color: "#a66ad6" },
-    { id: 4, name: "传说", w: 0.08, zone: 0.18, speed: 1.15, color: "#e0a325" }
+    { id: 1, name: "普通", w: 0.38, zone: 0.36, speed: 0.45, color: "#9aa5b1" },
+    { id: 2, name: "少见", w: 0.33, zone: 0.31, speed: 0.60, color: "#5b9bd5" },
+    { id: 3, name: "稀有", w: 0.21, zone: 0.27, speed: 0.76, color: "#a66ad6" },
+    { id: 4, name: "传说", w: 0.08, zone: 0.23, speed: 0.92, color: "#e0a325" }
   ];
   const FISH = [
     { id: "shrimp", tier: 1, name: "小虾米", price: 1, cm: [3, 6], c: ["#f4b8a0", "#e98a6f"], note: "一只透明的小虾，钳子还在挥。池塘里最多的小居民，常常被当成鱼饵的“同行”。" },

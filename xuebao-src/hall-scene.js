@@ -34,7 +34,7 @@ export const ROOM = { W: 5.4, D: 4.6, H: 3.5, FRONT: 2.0 };
 export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matches, onProgress, onLoad } = {}) {
   const R = "xuebao-3d/", A = "xuebao-assets/";
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(mobile ? 1.5 : 2, devicePixelRatio || 1)); // 手机最多 1.5 倍，像素少一半，发热明显降
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.AgXToneMapping;
@@ -338,7 +338,13 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   const envs = {};
   function loadSky(k) { return envs[k] ||= new Promise((res) => hdrLoader.load(`${R}hdri/${SKY[k]}_1k.hdr`, (t) => { t.mapping = THREE.EquirectangularReflectionMapping; res({ bg: t, env: pmrem.fromEquirectangular(t).texture }); })); }
   let skyKey = null;
-  async function setSky(k) { if (k === skyKey) return; skyKey = k; const s = await loadSky(k); if (skyKey !== k) return; scene.background = s.bg; scene.environment = s.env; }
+  async function setSky(k) { if (k === skyKey) return; skyKey = k; const s = await loadSky(k); if (skyKey !== k) return; if (zone.id !== "main") { zone.bg = s.bg; scene.environment = s.env; return; } scene.background = s.bg; scene.environment = s.env; }
+  // ---------- 分区（场景切换）----------
+  // 每个“区”只画自己的东西。现在有：main（客厅+花园）、figures（手办屋）。以后加新场景照这个接口：进门淡出 → 换场景 → 淡入。
+  // 进手办屋：拍一张当下花园的全景当背景（天气、时间都对得上），其余东西全部不画，再加载 3D 手办；出来时释放手办、恢复花园。
+  const zone = { id: "main", busy: false, bg: null, bgRot: null, bgI: 1, keep: null, cube: null };
+  const zoneFade = document.createElement("div"); zoneFade.className = "xb-zonefade"; zoneFade.innerHTML = "<span></span>"; host.append(zoneFade);
+  const zoneWait = (ms) => new Promise((r) => setTimeout(r, ms));
   scene.backgroundRotation.set(0, Math.PI, 0); scene.environmentRotation.set(0, Math.PI, 0);
 
   // ---------- 光 ----------
@@ -348,7 +354,8 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   const sun = new THREE.DirectionalLight("#fff1d6", 4); sun.castShadow = true;
   sun.shadow.mapSize.set(mobile ? 1536 : 2048, mobile ? 1536 : 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.025; sun.shadow.radius = 2.5;
   Object.assign(sun.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 0.5, far: 30 }); scene.add(sun, sun.target); sun.target.position.set(0, 0, -2.4);
-  const chand = new THREE.PointLight("#ffc98c", 0, 0, 2); chand.position.copy(CH_LIGHT); chand.castShadow = true; chand.shadow.mapSize.set(1024, 1024); chand.shadow.bias = -0.003; chand.shadow.radius = 6; scene.add(chand);
+  const chand = new THREE.PointLight("#ffc98c", 0, 0, 2); chand.position.copy(CH_LIGHT); scene.add(chand);
+  // 性能（2026-11-30 实测）：吊灯点光的阴影是全向的，每帧把整张地图 1400 多个投影物体画 6 遍，占了一半以上的绘制量，关掉；屋里的影子靠太阳光和人物脚下的接触阴影
   const candle = new THREE.PointLight("#ffb46a", 0, 2.6, 2); candle.position.set(-W / 2 + 0.45, 1.3, VAN.z); scene.add(candle);
   function radial(soft = 0.25) { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(soft, "rgba(255,255,255,.35)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); }
   const chGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial(0.1), color: "#ffcf96", blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); chGlow.position.copy(CH_LIGHT); chGlow.scale.set(1.1, 1.1, 1); scene.add(chGlow);
@@ -577,6 +584,17 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     if (next !== furo.cur) { next.reset().setEffectiveWeight(1).play(); if (furo.cur) next.crossFadeFrom(furo.cur, 0.3, true); furo.cur = next; }
     next.timeScale = ts;
   }
+  // NPC 找路：起点卡在家具里时先走到最近的空地；走不到的地方返回 null（换个地方去，不硬怼着墙走）
+  function npcPath(ax, az, bx, bz) {
+    const pts = (WM.path(ax, az, bx, bz) || []).map((q) => ({ x: q.x, z: q.z }));
+    const last = pts[pts.length - 1];
+    if (!last || (pts.length === 1 && !WM.los(WM.clamp(ax, az).x, WM.clamp(ax, az).z, last.x, last.z))) return null;
+    if (!WM.walkable(ax, az)) { const c = WM.clamp(ax, az); pts.unshift({ x: c.x, z: c.z }); }
+    return pts;
+  }
+  // NPC 迈一步：在空地上顺着障碍边滑；人在障碍格里（被挤进去）就直接走出来
+  function npcStep(x, z, dx, dz) { return WM.walkable(x, z) ? WM.slide(x, z, dx, dz) : { x: x + dx, z: z + dz }; }
+  const furoStuck = { x: 0, z: 0, t: 0 };
   function stepFuro(dt, t) {
     if (!furo.model) return;
     const px = xb.position.x, pz = xb.position.z, dpx = px - furo.x, dpz = pz - furo.z, dp = Math.hypot(dpx, dpz);
@@ -584,16 +602,19 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     if (furo.talkT > 0) { furo.talkT -= dt; face = Math.atan2(dpx, dpz); furoPlay(furo.talkT > 1.0 ? "wave" : "idle"); }
     else if (furo.path.length) {
       const q = furo.path[0], dx = q.x - furo.x, dz = q.z - furo.z, d = Math.hypot(dx, dz), st = Math.min(d, dt * 0.85);
-      if (d < 0.05) furo.path.shift(); else { furo.x += dx / d * st; furo.z += dz / d * st; face = Math.atan2(dx, dz); }
+      if (d < 0.05) furo.path.shift(); else { const n = npcStep(furo.x, furo.z, dx / d * st, dz / d * st); furo.x = n.x; furo.z = n.z; face = Math.atan2(dx, dz); }
       furoPlay("walk", 1.25);
+      // 1.5 秒几乎没挪窝＝卡住了：放弃这趟，原地歇一下再换个地方
+      furoStuck.t += dt; if (furoStuck.t > 1.5) { if (Math.hypot(furo.x - furoStuck.x, furo.z - furoStuck.z) < 0.12) { furo.path = []; furo.wait = 1.5; furo.cue = "idle"; } furoStuck.t = 0; furoStuck.x = furo.x; furoStuck.z = furo.z; }
     } else {
       furo.wait -= dt;
       if (dp < 2.4) { face = Math.atan2(dpx, dpz); if (furo.cue !== "wave" && dp < 1.8 && furo.wait > 1) { furo.cue = "wave"; } }
       furoPlay(furo.cue);
       if (furo.wait <= 0) {
         const zp0 = ze.root.position, opts = FURO_PLACES.filter(([x, z]) => Math.hypot(x - furo.x, z - furo.z) > 1.5 && WM.walkable(x, z) && Math.hypot(x - zp0.x, z - zp0.z) > 1.2);
-        const [tx, tz] = opts[Math.floor(Math.random() * opts.length)] || [furo.x, furo.z];
-        furo.path = (WM.path(furo.x, furo.z, tx, tz) || []).map((q) => ({ x: q.x, z: q.z }));
+        let path = null;
+        for (let k = 0; k < 4 && !path && opts.length; k++) { const [tx, tz] = opts.splice(Math.floor(Math.random() * opts.length), 1)[0]; path = npcPath(furo.x, furo.z, tx, tz); }
+        furo.path = path || []; furoStuck.t = 0; furoStuck.x = furo.x; furoStuck.z = furo.z;
         furo.wait = 4 + Math.random() * 6; furo.cue = ["idle", "idle", "wait", "wow", "wave"][Math.floor(Math.random() * 5)];
       }
     }
@@ -1005,7 +1026,8 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     }
     // 门：雪宝走近（或要穿过门）就自动打开
     {
-      const dz = xb.position.z + D, near = Math.hypot(xb.position.x, dz) < 1.45 || (Math.abs(xb.position.x) < 1 && Math.abs(dz) < 2.2 && P.path.some((q) => (q.z + D) * dz < 0));
+      const dz = xb.position.z + D, zr = ze.root.position, npcNear = (x, z) => Math.hypot(x, z + D) < 1.7; // 泽泽、弗洛洛走过来也开门，不再“穿门而过”
+      const near = Math.hypot(xb.position.x, dz) < 1.45 || (Math.abs(xb.position.x) < 1 && Math.abs(dz) < 2.2 && P.path.some((q) => (q.z + D) * dz < 0)) || npcNear(zr.x, zr.z) || (furo.model && npcNear(furo.x, furo.z));
       doorA = damp(doorA, near ? 1.62 : 0, near ? 4.5 : 2.2, dt); doors.forEach(({ leaf, k }) => { leaf.rotation.y = -k * doorA * (1 - 0.06 * k); });
     }
     // 朝向：走路看前方；停下一会儿转过来看镜头
@@ -1129,10 +1151,11 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   }
 
   // ---------- 后期：MSAA + 很轻的柔光 + 轻调色 ----------
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: mobile ? 2 : 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.12, 0.4, 0.93); composer.addPass(bloom);
+  bloom.enabled = !mobile; // 手机关柔光（要多画好几层模糊图），调色照旧
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uVig: { value: 0.16 }, uSat: { value: 1.14 }, uAspect: { value: 1 }, uBlack: { value: 0.025 }, uCon: { value: 0.42 }, uWB: { value: new THREE.Vector3(0.985, 1, 1.015) } },
@@ -1266,6 +1289,39 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     target.visible = dotM.visible = !!tgt;
     puffs.forEach((m) => { const u = m.userData; u.t += dt; const k = Math.min(1, u.t / 0.55); m.visible = k < 1; if (!m.visible) return; m.scale.setScalar(u.s * (0.25 + k * 0.9)); m.material.opacity = (1 - k) * 0.85; });
   }
+  function stepZone() {
+    if (zone.busy || playerZe) return;
+    const d = fh.distTo(xb.position);
+    if (zone.id === "main" && d < 1.15) switchZone("figures");
+    else if (zone.id === "figures" && d > 1.55) switchZone("main");
+  }
+  async function switchZone(to) {
+    zone.busy = true;
+    zoneFade.querySelector("span").textContent = to === "figures" ? "手办屋" : "花园";
+    zoneFade.classList.add("on"); await zoneWait(320);
+    if (to === "figures") {
+      // 拍全景：手办屋和人先藏起来，只拍外面
+      if (!zone.cube) zone.cube = new THREE.CubeCamera(0.1, 80, new THREE.WebGLCubeRenderTarget(mobile ? 384 : 768, { type: THREE.HalfFloatType }));
+      const c = fh.center; zone.cube.position.set(c.x, c.y + 1.3, c.z);
+      // 拍之前把手办屋、人、牌子和各种飘在空中的图标都藏起来，免得被拍进背景里
+      const rings = new Set(markers.map((m) => m.userData.ring).filter(Boolean));
+      const hid = scene.children.filter((o) => o.visible && (o === fh.root || o === xb || o === contact || o.isSprite || o.isPoints || o.isLineSegments || rings.has(o))); hid.forEach((o) => (o.visible = false));
+      const bgr = scene.backgroundRotation.clone(); zone.cube.update(renderer, scene); hid.forEach((o) => (o.visible = true));
+      zone.bg = scene.background; zone.bgRot = bgr; zone.bgI = scene.backgroundIntensity;
+      scene.background = zone.cube.renderTarget.texture; scene.backgroundRotation.set(0, 0, 0); scene.backgroundIntensity = 1;
+      zone.vis = new Map(scene.children.map((o) => [o, o.visible]));
+      zone.keep = new Set([fh.root, xb, contact, sun.target, camera, focusSp]);
+      fh.enter();
+    } else {
+      fh.leave();
+      zone.keep = null; scene.children.forEach((o) => { if (!o.isLight && zone.vis?.has(o)) o.visible = zone.vis.get(o); }); zone.vis = null;
+      rain.visible = false; petals.visible = false; // 下一帧按天气自己再开
+      if (zone.bg) scene.background = zone.bg; if (zone.bgRot) scene.backgroundRotation.copy(zone.bgRot); scene.backgroundIntensity = zone.bgI;
+    }
+    zone.id = to;
+    await zoneWait(120); zoneFade.classList.remove("on");
+    await zoneWait(350); zone.busy = false;
+  }
   function update(dt, t, env) {
     const L = look(env); setSky(L.sky);
     const e = first ? 1 : 1 - Math.exp(-dt * 2.2); first = false;
@@ -1292,7 +1348,8 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     setSunDir(cur.elev, env.hour);
     const genv = { night: env.weather === "night", dusk: L.sky === "dusk", rain: env.weather === "rainy", snow: env.weather === "snowy" };
     fireplace.update(dt, t, genv.night, camera); wishTree.update(dt, t); shrine.update(dt, t, genv);
-    garden.update(dt, t, genv); ent.update(dt, t, genv); fh.update(dt, t, genv, xb.position); extras.update(dt, t, genv, xb.position);
+    if (zone.id === "main") { garden.update(dt, t, genv); ent.update(dt, t, genv); extras.update(dt, t, genv, xb.position); }
+    fh.update(dt, t, genv, xb.position); stepZone();
     stepFuro(dt, t);
     rain.position.set(view.focus.z < garden.Z0 ? view.focus.x : 0, 0, view.focus.z < garden.Z0 ? view.focus.z + D + 1.9 : 0);
     stepMarkers(dt, t); stepFocus(dt, t);
@@ -1308,6 +1365,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     stepChar(dt, t);
     stepCamera(dt);
     if (window.XBCam) { const c = window.XBCam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); } // 调试截图用：固定镜头
+    if (zone.keep) for (const o of scene.children) if (!zone.keep.has(o) && !o.isLight) o.visible = false; // 别的区的东西（有些每帧会被别处重新打开）
     composer.render();
   }
 
@@ -1332,7 +1390,9 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   ALL.forEach((s0) => { s0.verb ||= VERB[s0.id] || s0.cta || s0.name; });
   // 睡莲池：走到池边拿起鱼竿，打开钓鱼小游戏（鱼饵 ¥5 一竿，每天 20 竿）；收竿或走开就结束
   if (SPOTS.pond) Object.assign(SPOTS.pond, { name: "睡莲池", clip: "wait", dur: Infinity, fish: true, game: true, lines: ["拿好鱼竿～", "嘘——鱼要来了。"],
-    start() { fishGame.phase = "idle"; fishGame.t0 = clock; setTimeout(() => window.XBGame?.openFishing?.(), 350); } });
+    start() { fishGame.phase = "idle"; fishGame.t0 = clock;
+      // 一个窗口装下所有：插画、鱼饵/竿数、抛竿、鱼篓、图鉴（不再先弹确认卡再弹钓鱼面板）
+      setTimeout(() => { if (char.act?.s === SPOTS.pond) window.XBGame?.openFishing?.(); }, 300); } });
   // 离雪宝最近、够得着的那件（互动点在 1.5 米内；进页面的入口按物件位置算）
   const _sp = new THREE.Vector3();
   function nearestSpot() {
@@ -1584,6 +1644,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     { x: -0.6, z: -8.0, yaw: Math.PI, cue: "talk", dur: 3, fx: "note", out: true },
     { x: -3.3, z: -11.4, yaw: -2.2, cue: "scratch", dur: 3, fx: null, out: true }
   ];
+  const zeStuck = { x: 0, z: 0, t: 0 };
   let zeRest = null; // 溜达完就在那儿待着，不再回壁炉；下一次溜达从这儿出发
   function zeIdleCue(cue, dur, fx) {
     zeCue = cue; zeCueT0 = clock; zeCueUntil = clock + dur;
@@ -1619,18 +1680,28 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     if (duo) { tx = zp.x; tz = zp.z; }
     // 去远一点的地方（溜达、回原位）走 walkmap 找的路，绕开茶几沙发；牵手跟随时目标一直在动，直接走
     if (!zeFollow && !duo && Math.hypot(tx - zp.x, tz - zp.z) > 0.12) {
-      if (!zePath || Math.hypot(zePath.tx - tx, zePath.tz - tz) > 0.1) zePath = { tx, tz, pts: WM.path(zp.x, zp.z, tx, tz) || [] };
+      if (!zePath || Math.hypot(zePath.tx - tx, zePath.tz - tz) > 0.1) {
+        const pts = npcPath(zp.x, zp.z, tx, tz);
+        if (!pts && zeWander) { zeWander = null; zePath = null; tx = zp.x; tz = zp.z; } // 走不到就不去了
+        else zePath = { tx, tz, pts: pts || [] };
+      }
       while (zePath.pts.length > 1 && Math.hypot(zePath.pts[0].x - zp.x, zePath.pts[0].z - zp.z) < 0.1) zePath.pts.shift();
-      if (zePath.pts.length) { tx = zePath.pts[0].x; tz = zePath.pts[0].z; }
+      if (zePath?.pts.length) { tx = zePath.pts[0].x; tz = zePath.pts[0].z; }
     } else zePath = null;
     const dx = tx - zp.x, dz = tz - zp.z, d = Math.hypot(dx, dz);
-    zeWalk = d > 0.06 && !duo; zeSpeed = d > 1.2 ? 2.4 : 1.2;
-    if (zeWalk) { const st = Math.min(d, dt * zeSpeed), n = WM.slide(zp.x, zp.z, dx / d * st, dz / d * st); zp.x = n.x; zp.z = n.z; zeYaw = Math.atan2(dx, dz); }
+    // 自己溜达时慢慢走；只有牵手跟不上雪宝时才小跑
+    zeWalk = d > 0.06 && !duo; zeSpeed = zeFollow && d > 1.2 ? 2.4 : 1.15;
+    if (zeWalk) { const st = Math.min(d, dt * zeSpeed), n = zeFollow ? WM.slide(zp.x, zp.z, dx / d * st, dz / d * st) : npcStep(zp.x, zp.z, dx / d * st, dz / d * st); zp.x = n.x; zp.z = n.z; zeYaw = Math.atan2(dx, dz); }
     else if (!duo && !zeWander?.arrived) { const dd = Math.hypot(p.x - zp.x, p.z - zp.z); zeYaw = zeFollow ? char.yaw : dd < 3.2 && inside && clock >= zeCueUntil ? Math.atan2(p.x - zp.x, p.z - zp.z) : clock < zeCueUntil ? zeYaw : 1.0; }
+    // 卡住检测：走了 1.5 秒还在原地，就停在这儿（当成新的落脚点），等下次再溜达
+    if (zeWalk && !zeFollow) { zeStuck.t += dt; if (zeStuck.t > 1.5) { if (Math.hypot(zp.x - zeStuck.x, zp.z - zeStuck.z) < 0.12) { const c = WM.clamp(zp.x, zp.z); zeRest = { x: c.x, z: c.z }; zeWander = null; zePath = null; } zeStuck.t = 0; zeStuck.x = zp.x; zeStuck.z = zp.z; } }
+    else zeStuck.t = 0;
     ze.root.rotation.y = angDamp(ze.root.rotation.y, zeYaw, 6, dt);
     zp.y = zp.z < garden.Z0 + 0.05 ? garden.heightAt(zp.x, zp.z) : 0; // 走到花园里跟着地形高低
     zeSpot.at[0] = zp.x; zeSpot.at[2] = zp.z; zeSpot.spot = { x: zp.x + Math.sin(ze.root.rotation.y) * 0.55, z: zp.z + Math.cos(ze.root.rotation.y) * 0.55 };
   }
 
-  return { fishSet, fishEnd, rescue, eri, furo, shrine, WM, setFocus, THREE, renderer, scene, camera, update, resize, view, anchors, sprites, addSprite, char, floorAt, groundAt, pick, interact, peek, hitChar, setCanvasCard, mobile, SAL, ROOM, garden, extras, mark, wx, wishTree, fireplace, setPlayer, zeAction, nearestSpot, tossCoin, duoReady, duoAct, onDuo(f) { onDuo = f; }, get zeFollow() { return zeFollow; }, pickEma(nx, ny) { ndc.set(nx * 2 - 1, -(ny * 2 - 1)); ray.setFromCamera(ndc, camera); return ray.intersectObjects(wishTree.emaPick, false)[0]?.object.userData.wish || null; }, onSplash(f) { onSplash = f; }, onBonk(f) { onBonk = f; }, CEILS, PLATS, propTop, moveH, get focusDebug() { const v = focusSp.position.clone().project(camera); return { id: focusS?.id, vis: focusSp.visible, op: focusSp.material.opacity, sx: (v.x + 1) / 2, sy: (1 - v.y) / 2, scale: focusSp.scale.y }; }, get zeDebug() { return { cue: clock < zeCueUntil ? zeCue : "", wander: zeWander && { x: zeWander.x, cue: zeWander.cue, arrived: !!zeWander.arrived }, pz: pzCue?.id || "", clock: +clock.toFixed(1), idle: +(clock - zeIdleT).toFixed(1), walk: zeWalk, follow: zeFollow, duo: !!duo }; }, emote, SPOTS, surfaceAt };
+  // 调试：让泽泽去某个点（测试找路、走门）
+  const zeGo = (x, z) => { zeWander = { x, z, yaw: 0, cue: "look", dur: 3, fx: null }; zePath = null; zeIdleT = clock; };
+  return { zeGo, fishSet, fishEnd, rescue, eri, furo, shrine, WM, setFocus, THREE, renderer, scene, camera, update, resize, view, anchors, sprites, addSprite, char, floorAt, groundAt, pick, interact, peek, hitChar, setCanvasCard, mobile, SAL, ROOM, garden, extras, mark, wx, wishTree, fireplace, setPlayer, zeAction, nearestSpot, tossCoin, duoReady, duoAct, onDuo(f) { onDuo = f; }, get zeFollow() { return zeFollow; }, pickEma(nx, ny) { ndc.set(nx * 2 - 1, -(ny * 2 - 1)); ray.setFromCamera(ndc, camera); return ray.intersectObjects(wishTree.emaPick, false)[0]?.object.userData.wish || null; }, onSplash(f) { onSplash = f; }, onBonk(f) { onBonk = f; }, CEILS, PLATS, propTop, moveH, get focusDebug() { const v = focusSp.position.clone().project(camera); return { id: focusS?.id, vis: focusSp.visible, op: focusSp.material.opacity, sx: (v.x + 1) / 2, sy: (1 - v.y) / 2, scale: focusSp.scale.y }; }, get zeDebug() { return { x: +ze.root.position.x.toFixed(2), z: +ze.root.position.z.toFixed(2), door: +doorA.toFixed(2), cue: clock < zeCueUntil ? zeCue : "", wander: zeWander && { x: zeWander.x, cue: zeWander.cue, arrived: !!zeWander.arrived }, pz: pzCue?.id || "", clock: +clock.toFixed(1), idle: +(clock - zeIdleT).toFixed(1), walk: zeWalk, follow: zeFollow, duo: !!duo }; }, emote, SPOTS, surfaceAt };
 }

@@ -470,11 +470,21 @@ function start() {
   const nyHour = () => { const p = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(new Date()); return Number(p.find((x) => x.type === "hour").value) + Number(p.find((x) => x.type === "minute").value) / 60; };
   function resize() { SR = stage.getBoundingClientRect(); hall.resize(stage.clientWidth, stage.clientHeight); lastKey = ""; }
   new ResizeObserver(resize).observe(stage); resize();
-  let last = performance.now(), cardT = 0;
+  let last = performance.now(), cardT = 0, lastInput = performance.now();
+  // 帧率上限（省电、手机不发烫）：电脑 60、手机 30；8 秒没操作且人没在走 → 30/20；开着面板（收藏、钓鱼、对话）背后看不清 → 20
+  const COARSE = matchMedia("(pointer: coarse)").matches;
+  ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((ev) => addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true, capture: true }));
+  const fpsCap = (now) => {
+    if (document.getElementById("sheetWrap")?.hidden === false || document.body.classList.contains("xb-fishing") || document.querySelector(".xb-dlg.on")) return 20;
+    if (now - lastInput > 8000 && !char.walking) return COARSE ? 20 : 30;
+    return COARSE ? 30 : 60;
+  };
+  window.XBFps = { cap: fpsCap }; // 调试用
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden || window.XBGiftBox?.busy) { last = now; return; }
-    const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
+    if (now - last < 1000 / fpsCap(now) - 3) return; // 没到下一帧的时间就不画
+    const dt = Math.min(0.07, (now - last) / 1000); last = now; const t = now / 1000;
     SR = stage.getBoundingClientRect();
     const weather = stage.dataset.weather || "sunny";
     let hour = QH >= 0 ? QH : nyHour(); if (weather !== "night" && (hour < 6.4 || hour > 19.2)) hour = 15.5;

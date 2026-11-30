@@ -8,6 +8,8 @@
  *        op=deduct {amount, note}     扣减余额（兑换）
  *        op=useCoupon {id, note}      核销一张奶茶券
  *        op=unuseCoupon {id}          撤销核销（点错了），券回到能用
+ *   POST /api/xuebao {action:"fish", role:"雪", op:"cast"}           抛竿：不写存档，返回签名鱼票 cast.ticket
+ *   POST /api/xuebao {action:"fish", role:"雪", op:"reel", id, ticket, ok}  收竿：一次性扣鱼饵、记一竿、卖鱼（只写一次存档）
  *        op=redeemSkin {note}         兑现一个已集齐的皮肤
  *        op=queue {title, text}       定向投递：下一次回家一定带回这个
  *        op=unqueue {id}              撤回定向投递
@@ -136,14 +138,24 @@ const freshState = (now) => ({
   history: [],
   queue: [],
   wishes: [],
-  fishing: { day: "", casts: 0, pending: null },
+  fishing: { day: "", casts: 0, used: [] },
   fishDex: {},
   fishLog: [],
   pets: {}
 });
 const nyDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+// 鱼票签名：密钥优先用 XUEBAO_FISH_SECRET，没有就借记账口令/Blob 令牌（只在服务器上，前端看不到）；本地开发用固定值
+const fishKey = () => process.env.XUEBAO_FISH_SECRET || process.env.XUEBAO_PASSWORD || process.env.BLOB_READ_WRITE_TOKEN || "xuebao-local-fish";
+const hmac = (txt) => require("node:crypto").createHmac("sha256", fishKey()).update(txt).digest("base64url");
+const signTicket = (o) => { const p = Buffer.from(JSON.stringify(o)).toString("base64url"); return `${p}.${hmac(p)}`; };
+function readTicket(t) {
+  if (typeof t !== "string" || t.length > 600) return null;
+  const [p, sig] = t.split("."); if (!p || !sig) return null;
+  const want = hmac(p); if (want.length !== sig.length || !require("node:crypto").timingSafeEqual(Buffer.from(want), Buffer.from(sig))) return null;
+  try { return JSON.parse(Buffer.from(p, "base64url").toString()); } catch { return null; }
+}
 const fishState = (s, now) => {
-  s.fishing ||= { day: "", casts: 0, pending: null }; s.fishDex ||= {}; s.fishLog ||= [];
+  s.fishing ||= { day: "", casts: 0, used: [] }; s.fishDex ||= {}; s.fishLog ||= [];
   const d = nyDay(now); if (s.fishing.day !== d) { s.fishing.day = d; s.fishing.casts = 0; }
   return s.fishing;
 };
@@ -261,7 +273,7 @@ const view = (s, now, extra = {}) => {
   const leaveAt = phase === "home" ? s.lastClaimAt + REST : null;
   return {
     now, phase, ready, max: MAX, nextAt, leaveAt, tripHours: DATA.TRIP_HOURS, started: on, startedAt: on ? s.startedAt : null,
-    wallet: { balance: s.wallet.balance, earned: s.wallet.earned,  ledger: s.wallet.ledger.slice(0, 40) },
+    wallet: { balance: s.wallet.balance, earned: s.wallet.earned,  ledger: s.wallet.ledger.slice(0, 300) },
     teaDueAt: on && s.lastTeaAt ? s.lastTeaAt + WEEK : null,
     frag: { given: s.frag.given, target: TARGET, pendingSkins: s.frag.pendingSkins, redeemed: s.frag.redeemed, total: s.frag.total },
     coupons: s.coupons.slice(0, 40),
@@ -329,6 +341,8 @@ async function handle(req, res) {
     // 鱼饵用雪雪存钱罐里的钱，所以只有雪雪能钓
     if (body.role !== "雪") { sendJson(res, 403, { error: "鱼饵要用雪雪存钱罐里的钱，让雪雪来钓吧。" }); return; }
     const f = fishState(s, now);
+    // 省存档次数（Vercel Blob 免费版每月 2,000 次写入）：抛竿不写存档，服务器发一张签了名的“鱼票”（鱼种、体长、时间都在票里，改不了）；
+    // 收竿时凭票一次性扣鱼饵、记一竿、卖鱼，只写一次。用过的票记在 used 里，防止同一张票重复收竿。
     if (body.op === "cast") {
       if (f.casts >= DATA.FISH_DAILY) { sendJson(res, 409, { ...view(s, now), error: `今天的 ${DATA.FISH_DAILY} 竿都钓完啦，明天再来。` }); return; }
       if (s.wallet.balance < DATA.FISH_BAIT - 0.001) { sendJson(res, 409, { ...view(s, now), error: `存钱罐里不够买鱼饵了（要 ¥${DATA.FISH_BAIT}）。` }); return; }
@@ -336,32 +350,34 @@ async function handle(req, res) {
       for (const T of DATA.FISH_TIERS) { if (r < T.w) { tier = T; break; } r -= T.w; }
       const fish = pick(DATA.FISH.filter((x) => x.tier === tier.id));
       const cm = Math.round(rand(fish.cm[0], fish.cm[1]) * 10) / 10;
-      f.casts += 1; f.pending = { id: uid(), fish: fish.id, cm, at: now };
-      s.wallet.balance = round2(s.wallet.balance - DATA.FISH_BAIT);
-      s.wallet.ledger.unshift({ at: now, delta: -DATA.FISH_BAIT, note: "钓鱼 · 鱼饵", kind: "fish" });
-      s.wallet.ledger = s.wallet.ledger.slice(0, 300);
-      await store.save(s);
-      sendJson(res, 200, view(s, now, { cast: { id: f.pending.id, tier: tier.id, zone: tier.zone, speed: tier.speed } }));
+      const id = uid(), ticket = signTicket({ id, fish: fish.id, cm, at: now });
+      sendJson(res, 200, view(s, now, { cast: { id, ticket, tier: tier.id, zone: tier.zone, speed: tier.speed } }));
       return;
     }
     if (body.op === "reel") {
-      const pd = f.pending;
-      if (!pd || pd.id !== body.id) { sendJson(res, 404, { ...view(s, now), error: "这一竿已经结束了。" }); return; }
-      f.pending = null;
+      const pd = readTicket(body.ticket);
+      if (!pd || pd.id !== body.id) { sendJson(res, 400, { ...view(s, now), error: "这一竿的鱼票不对，重新抛一竿吧。" }); return; }
+      f.used ||= [];
+      if (f.used.includes(pd.id)) { sendJson(res, 409, { ...view(s, now), error: "这一竿已经结束了。" }); return; }
+      if (now - pd.at > 10 * 60 * 1000) { sendJson(res, 409, { ...view(s, now), error: "这一竿等太久，鱼早就游走了。" }); return; }
+      if (f.casts >= DATA.FISH_DAILY) { sendJson(res, 409, { ...view(s, now), error: `今天的 ${DATA.FISH_DAILY} 竿都钓完啦，明天再来。` }); return; }
+      if (s.wallet.balance < DATA.FISH_BAIT - 0.001) { sendJson(res, 409, { ...view(s, now), error: `存钱罐里不够买鱼饵了（要 ¥${DATA.FISH_BAIT}）。` }); return; }
+      f.used.unshift(pd.id); f.used = f.used.slice(0, 60); f.casts += 1; delete f.pending;
+      s.wallet.balance = round2(s.wallet.balance - DATA.FISH_BAIT);
+      s.wallet.ledger.unshift({ at: pd.at, delta: -DATA.FISH_BAIT, note: "钓鱼 · 鱼饵", kind: "fish" });
       const fish = DATA.FISH.find((x) => x.id === pd.fish);
-      if (!fish) { await store.save(s); sendJson(res, 200, view(s, now, { reel: { ok: false } })); return; } // 鱼种改过名的旧竿
-      const ok = body.ok === true && now - pd.at < 3 * 60 * 1000;
-      let out = { ok, fish: fish.id, cm: pd.cm };
+      const ok = !!fish && body.ok === true && now - pd.at < 3 * 60 * 1000;
+      const out = { ok, fish: fish?.id, cm: pd.cm };
       if (ok) {
         const d = s.fishDex[fish.id] || { n: 0, first: now, best: 0 };
         out.isNew = !d.n; out.best = pd.cm > d.best;
         d.n += 1; d.best = Math.max(d.best, pd.cm); s.fishDex[fish.id] = d;
         s.wallet.balance = round2(s.wallet.balance + fish.price);
         s.wallet.ledger.unshift({ at: now, delta: fish.price, note: `钓到${fish.name}（${pd.cm}cm）`, kind: "fish" });
-        s.wallet.ledger = s.wallet.ledger.slice(0, 300);
         out.price = fish.price;
       }
-      s.fishLog.unshift({ at: now, fish: fish.id, cm: pd.cm, ok, price: ok ? fish.price : 0 }); s.fishLog = s.fishLog.slice(0, 200);
+      s.wallet.ledger = s.wallet.ledger.slice(0, 300);
+      if (fish) { s.fishLog.unshift({ at: now, fish: fish.id, cm: pd.cm, ok, price: ok ? fish.price : 0 }); s.fishLog = s.fishLog.slice(0, 200); }
       await store.save(s);
       sendJson(res, 200, view(s, now, { reel: out }));
       return;

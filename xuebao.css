@@ -759,7 +759,7 @@ body.hall .xb-stage, body.hall .xb-ctl, body.hall .xb-joy, body.hall .xb-gift, b
 .xb-confirm.has-art h2, .xb-confirm.has-art .sub, .xb-confirm.has-art .xb-row { padding: 0 20px; }
 .xb-confirm.has-art .sub { margin-bottom: 16px; }
 /* 对话里小动物的立绘：抠好的半身图，比泽泽的全身立绘小一点、往上坐一点 */
-.xb-dlg .dl-stand.pet { width: min(38vw, 180px); left: max(10px, calc(50% - 290px)); bottom: calc(var(--boxh, 150px) + 10px + env(safe-area-inset-bottom)); }
+.xb-dlg .dl-stand.pet { width: min(38vw, 180px); left: max(10px, calc(50% - 290px)); bottom: calc(57% - 12px); }
 /* 情景键：跟着附近的东西变（荡秋千、坐下、烤火……） */
 .xb-ctl-act .b-ctx { grid-column: 1; grid-row: 1; width: 56px; height: 56px; border-radius: 50%; padding: 0; position: relative; font-size: 24px; transition: transform .12s, box-shadow .25s, background .25s; }
 .xb-ctl-act .b-ctx { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
@@ -862,9 +862,9 @@ body.hall .xb-stage, body.hall .xb-ctl, body.hall .xb-joy, body.hall .xb-gift, b
 
 /* ---------- 剧情对话框（Galgame 风格） ---------- */
 .xb-dlg { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
-.xb-dlg .dl-dim { position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgba(30,15,30,.45)); opacity: 0; transition: opacity .25s; pointer-events: auto; }
+.xb-dlg .dl-dim { position: absolute; inset: 0; background: rgba(42, 30, 40, .32); opacity: 0; transition: opacity .25s; pointer-events: auto; }
 .xb-dlg.on .dl-dim { opacity: 1; }
-.xb-dlg .dl-stand { position: absolute; left: max(4px, calc(50% - 300px)); bottom: calc(150px + env(safe-area-inset-bottom)); width: min(44vw, 230px); pointer-events: none; transform: translateY(30px); opacity: 0; transition: transform .35s cubic-bezier(.3,1.4,.5,1), opacity .25s, filter .3s; }
+.xb-dlg .dl-stand { position: absolute; left: max(4px, calc(50% - 300px)); bottom: calc(57% - 22px); width: min(44vw, 230px); pointer-events: none; transform: translateY(30px); opacity: 0; transition: transform .35s cubic-bezier(.3,1.4,.5,1), opacity .25s, filter .3s; }
 .xb-dlg.on .dl-stand { transform: none; opacity: 1; }
 .xb-dlg .dl-stand img { width: 100%; display: block; filter: drop-shadow(0 8px 18px rgba(30,10,30,.35)); }
 .xb-dlg .dl-stand .emo { display: grid; place-items: center; width: 140px; height: 140px; margin-left: 20px; border-radius: 50%; font-size: 84px; background: radial-gradient(circle at 35% 30%, #fff, #ffeef3); box-shadow: 0 0 0 5px #fff, 0 10px 24px rgba(80,30,50,.3); }
@@ -872,7 +872,8 @@ body.hall .xb-stage, body.hall .xb-ctl, body.hall .xb-joy, body.hall .xb-gift, b
 .xb-dlg .dl-stand.pop img, .xb-dlg .dl-stand.pop .emo { animation: standPop .35s cubic-bezier(.3,1.6,.5,1); }
 @keyframes standBob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
 @keyframes standPop { from { transform: scale(.94); } to { transform: none; } }
-.xb-dlg .dl-box { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); width: min(600px, calc(100vw - 24px)); transform: translate(-50%, 20px); opacity: 0; pointer-events: auto; cursor: pointer;
+/* 所有交互弹窗统一：水平居中、略高于正中（和「悄悄话」确认卡同一高度） */
+.xb-dlg .dl-box { position: absolute; left: 50%; top: 43%; width: min(520px, calc(100vw - 24px)); transform: translate(-50%, 20px); opacity: 0; pointer-events: auto; cursor: pointer;
   padding: 26px 20px 16px; min-height: 120px; border-radius: 18px; color: #3b2a32; background: linear-gradient(rgba(255,252,248,.97), rgba(255,244,247,.97));
   box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(230,150,175,.55), 0 14px 34px rgba(60,20,40,.35); transition: transform .3s cubic-bezier(.3,1.3,.5,1), opacity .2s; }
 .xb-dlg.on .dl-box { transform: translate(-50%, 0); opacity: 1; }
@@ -881,7 +882,7 @@ body.hall .xb-stage, body.hall .xb-ctl, body.hall .xb-joy, body.hall .xb-gift, b
 .xb-dlg .dl-more { position: absolute; right: 18px; bottom: 10px; font-style: normal; font-size: 12px; color: #d77a95; animation: moreBlink 1s ease-in-out infinite; }
 .xb-dlg .dl-more[hidden] { display: none; }
 @keyframes moreBlink { 50% { transform: translateY(3px); opacity: .5; } }
-.xb-dlg .dl-choices { display: grid; gap: 8px; margin-top: 10px; }
+.xb-dlg .dl-choices { display: grid; gap: 8px; margin-top: 10px; max-height: 34vh; overflow-y: auto; padding: 2px; }
 .xb-dlg .dl-choices:empty { display: none; }
 .xb-dlg .dl-choices button { text-align: left; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(220,140,170,.4); background: #fff; color: #8a4b5a; font-size: 14.5px; cursor: pointer;
   animation: choiceIn .3s var(--d) both; transition: background .15s, transform .1s; }
@@ -917,39 +918,154 @@ body.hall .xb-stage, body.hall .xb-ctl, body.hall .xb-joy, body.hall .xb-gift, b
 .xb-tabs button { white-space: nowrap; flex: 0 0 auto; }
 
 /* ---------- 睡莲池钓鱼 ---------- */
-.xb-fish { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); z-index: 60;
-  background: rgba(253, 248, 240, .97); border-radius: 18px; box-shadow: 0 10px 30px rgba(60, 40, 50, .25); padding: 12px 14px 14px; color: var(--ink, #2a2733); touch-action: none; user-select: none; -webkit-user-select: none; }
-.xb-fish .fh { display: flex; align-items: baseline; gap: 8px; }
-.xb-fish .fh b { font-size: 15px; color: #6b3a4a; }
-.xb-fish .fh span { flex: 1; font-size: 12px; color: var(--ink-soft, #7a7380); }
-.xb-fish .fh i { font-style: normal; font-weight: 700; color: #c0506f; }
-.xb-fish .fx { border: 0; background: none; font-size: 22px; line-height: 1; color: #8a7f86; cursor: pointer; }
-.xb-fish .fbody { margin-top: 8px; }
-.xb-fish .fmsg { font-size: 13.5px; line-height: 1.6; margin: 6px 0 10px; text-align: center; }
-.xb-fish .fsub { font-size: 12px; color: var(--ink-soft, #7a7380); text-align: center; margin: 6px 0 0; }
-.xb-fish .frow { display: flex; gap: 8px; justify-content: center; }
-.xb-fish .fbob { text-align: center; font-size: 26px; animation: fbob 1.4s ease-in-out infinite; }
-@keyframes fbob { 50% { transform: translateY(5px); } }
-.xb-fish .fgame { display: flex; gap: 14px; justify-content: center; align-items: stretch; height: 210px; cursor: pointer; }
-.xb-fish .fbar { position: relative; width: 46px; border-radius: 23px; background: linear-gradient(#cfe7ef, #8fc3d6); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .15); overflow: hidden; }
-.xb-fish .fzone { position: absolute; left: 4px; right: 4px; border-radius: 16px; background: rgba(255, 213, 107, .55); border: 2px solid #e8b53a; transition: background .15s; }
-.xb-fish .fzone.on { background: rgba(255, 213, 107, .95); box-shadow: 0 0 10px #ffd56b; }
-.xb-fish .fptr { position: absolute; left: 50%; width: 30px; height: 14px; margin-left: -15px; border-radius: 7px; background: linear-gradient(#fff 50%, #ef5a6f 50%); border: 2px solid #8a3344; }
-.xb-fish .fprog { position: relative; width: 14px; border-radius: 7px; background: #eadfd6; overflow: hidden; }
-.xb-fish .fprog i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(#8fd18a, #4fae6a); border-radius: 7px; }
-.xb-fish .fight.shake .fgame { animation: fshake .12s linear infinite; }
+/* 和其他交互弹窗一样：居中、略偏上 */
+.xb-fish-dim { position: fixed; inset: 0; z-index: 59; background: rgba(20, 35, 45, .28); animation: fadeIn .2s; }
+.xb-fish { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(580px, calc(100vw - 20px)); height: min(720px, calc(100dvh - 40px)); z-index: 60; display: flex; flex-direction: column; overflow: hidden;
+  background: linear-gradient(180deg, #fffdf8, #f3f9fb); border-radius: 24px; color: var(--ink, #2a2733);
+  box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(140, 190, 210, .45), 0 22px 50px rgba(30, 50, 70, .35); touch-action: none; user-select: none; -webkit-user-select: none; animation: fishIn .35s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes fishIn { from { opacity: 0; transform: translate(-50%, -44%) scale(.96); } }
+.xb-fish .fhero { position: relative; flex: 0 0 auto; height: 150px; background: linear-gradient(160deg, #bfe3ec, #7fbfd1 60%, #5aa3b9); overflow: hidden; }
+.xb-fish .fhero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 40% 62%; }
+.xb-fish .fhero::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(transparent, rgba(255, 253, 248, .96)); }
+.xb-fish .fhero-t { position: absolute; left: 20px; bottom: 10px; z-index: 1; }
+.xb-fish .fhero-t b { display: block; font: 800 24px/1.2 "Noto Serif SC", serif; color: #24536a; letter-spacing: .1em; text-shadow: 0 1px 0 #fff, 0 0 12px rgba(255, 255, 255, .9); }
+.xb-fish .fhero-t small { font-size: 12.5px; color: #4f6f7d; }
+.xb-fish .fx { position: absolute; right: 12px; top: 12px; z-index: 2; border: 0; background: rgba(255, 255, 255, .85); width: 34px; height: 34px; border-radius: 50%; font-size: 22px; line-height: 1; color: #4f6470; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.xb-fish .fic { display: inline-block; text-align: center; line-height: 22px; width: 22px; height: 22px; margin-right: 5px; vertical-align: -5px; font-size: 16px; }
+.xb-fish .fic img { display: block; width: 22px; height: 22px; object-fit: contain; }
+.xb-fish .fcast .fic img { width: 26px; height: 26px; }
+.xb-fish .fchips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 8px 14px 0; }
+.xb-fish .fchips > span { padding: 5px 11px; border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px rgba(120, 170, 190, .3); font-size: 12.5px; color: #4f6470; white-space: nowrap; }
+.xb-fish .fchips b { color: #2f8fb0; }
+.xb-fish .ftabs { margin: 10px 14px 0; display: flex; gap: 6px; justify-content: center; }
+.xb-fish .ftabs button { flex: 1 1 0; padding: 8px 6px; border-radius: 12px; border: 0; background: #e9f2f5; color: #4f6470; font-size: 14px; cursor: pointer; }
+.xb-fish .ftabs button.on { background: #2f7d9c; color: #fff; box-shadow: 0 4px 12px rgba(47, 125, 156, .3); }
+.xb-fish .ftabs button:disabled { opacity: .4; cursor: default; }
+.xb-fish .fmain { flex: 1 1 auto; overflow-y: auto; padding: 12px 18px 18px; touch-action: pan-y; min-height: 0; }
+.xb-fish .fwarn { margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: #fff3e6; color: #a5602a; font-size: 13px; text-align: center; }
+.xb-fish .fhow { list-style: none; margin: 4px 0 16px; padding: 0; display: grid; gap: 8px; }
+.xb-fish .fhow li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(120, 170, 190, .22); font-size: 14px; line-height: 1.5; }
+.xb-fish .fhow i { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; color: #fff; background: linear-gradient(#5fb4c9, #2f7d9c); }
+.xb-fish .fhow b { color: #2f7d9c; }
+.xb-fish .frow { display: flex; gap: 10px; justify-content: center; }
+.xb-fish .frow.big .xb-btn { padding: 12px 22px; font-size: 16px; border-radius: 16px; }
+.xb-fish .fcast { flex: 1 1 auto; max-width: 260px; background: linear-gradient(#4aa6c2, #2f7d9c); box-shadow: 0 6px 16px rgba(47, 125, 156, .35); }
+.xb-fish .fcast .fic { width: 26px; height: 26px; }
+.xb-fish .fmsg { font-size: 14px; line-height: 1.65; margin: 8px 0 14px; text-align: center; }
+.xb-fish .fsub { font-size: 12.5px; color: var(--ink-soft, #7a7380); text-align: center; margin: 10px 0 0; }
+.xb-fish .fempty { text-align: center; color: var(--ink-soft, #7a7380); padding: 30px 0; }
+.xb-fish .fbag-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.xb-fish .fbag-sum div { text-align: center; padding: 10px 4px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(120, 170, 190, .22); }
+.xb-fish .fbag-sum b { display: block; font-size: 20px; color: #2f7d9c; }
+.xb-fish .fbag-sum small { font-size: 12px; color: var(--ink-soft, #7a7380); }
+.xb-fish .fbag { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.xb-fish .fbag-i button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border: 0; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(120, 170, 190, .2); cursor: pointer; text-align: left; }
+.xb-fish .fbag-i.miss { opacity: .55; }
+.xb-fish .fbag-i .fpic { width: 60px; height: 44px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 10px; background: radial-gradient(#fff, #e9f3f6); }
+.xb-fish .fbag-i .fpic img, .xb-fish .fbag-i .fpic svg { max-width: 100%; max-height: 100%; }
+.xb-fish .fbag-t { flex: 1; min-width: 0; } .xb-fish .fbag-t b { display: block; font-size: 14.5px; color: #2a2733; }
+.xb-fish .fbag-t small { font-size: 11.5px; color: var(--ink-soft, #7a7380); } .xb-fish .fbag-t i { font-style: normal; color: #fff; padding: 0 6px; border-radius: 999px; margin-right: 5px; font-size: 10.5px; }
+.xb-fish .fbag-p { font-weight: 700; color: #c0506f; }
+.xb-fish .xb-more-li { list-style: none; display: flex; justify-content: center; padding: 6px 0; }
+.xb-fish .fgrp { display: flex; align-items: center; gap: 6px; font-size: 14px; margin: 12px 0 8px; color: #3b4a52; } .xb-fish .fgrp:first-child { margin-top: 0; }
+.xb-fish .fgrp i { width: 10px; height: 10px; border-radius: 50%; } .xb-fish .fgrp small { margin-left: auto; color: var(--ink-soft, #7a7380); font-weight: 400; }
+.xb-fish .fdex { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.xb-fish .fdex-c { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 0; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(120, 170, 190, .22); cursor: pointer; }
+.xb-fish .fdex-c .fpic { width: 72px; height: 50px; display: grid; place-items: center; } .xb-fish .fdex-c .fpic img, .xb-fish .fdex-c .fpic svg { max-width: 100%; max-height: 100%; }
+.xb-fish .fdex-c b { font-size: 12.5px; color: #2a2733; } .xb-fish .fdex-c small { font-size: 11px; color: var(--ink-soft, #7a7380); }
+.xb-fish .fdex-c.locked img { filter: grayscale(1) opacity(.45); } .xb-fish .fdex-c.secret img { filter: brightness(0) opacity(.28); }
+.xb-fish .fdex-c.t3:not(.locked):not(.secret) { box-shadow: 0 0 0 2px #c79bf0; } .xb-fish .fdex-c.t4:not(.locked):not(.secret) { box-shadow: 0 0 0 2px #e0a325, 0 0 12px rgba(224, 163, 37, .45); background: radial-gradient(#fffdf0, #fff4d6); }
+.xb-fish .fback { margin-bottom: 6px; } .xb-fish .fdt { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 18px; }
+.xb-fish .ftag { font-size: 11px; color: #fff; padding: 1px 8px; border-radius: 999px; font-weight: 400; }
+@media (max-width: 600px) {
+  .xb-fish { top: 50%; width: calc(100vw - 16px); height: min(740px, calc(100dvh - 24px)); border-radius: 20px; }
+  .xb-fish .fhero { height: 112px; } .xb-fish .fhero-t b { font-size: 20px; }
+  .xb-fish .fmain { padding: 10px 12px 14px; } .xb-fish .fchips span { font-size: 11.5px; padding: 4px 9px; }
+  .xb-fish .fhow li { font-size: 13px; padding: 8px 10px; }
+}
+
+/* 等鱼：一小片池水，浮标随波起伏，有涟漪 */
+.xb-fish .fpond { position: relative; height: clamp(150px, 28vh, 230px); border-radius: 16px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 120%, #5fb4c9, #3c8fae 55%, #2b6f8f); box-shadow: inset 0 0 24px rgba(10, 40, 60, .35); }
+.xb-fish .fpond::before { content: ""; position: absolute; inset: 0; opacity: .5;
+  background: repeating-radial-gradient(ellipse at 30% 40%, transparent 0 18px, rgba(255, 255, 255, .08) 19px 21px); animation: pondDrift 9s linear infinite; }
+@keyframes pondDrift { to { transform: translateX(-30px); } }
+.xb-fish .fpond .pad { position: absolute; width: 54px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #8fcf8a, #4f9b5c); }
+.xb-fish .fpond .pad::after { content: ""; position: absolute; left: 50%; top: 50%; width: 22px; height: 16px; background: #3c8fae; clip-path: polygon(0 0, 100% 0, 0 100%); transform-origin: 0 0; }
+.xb-fish .fpond .pad.a { left: 18px; top: 20px; } .xb-fish .fpond .pad.b { right: 26px; bottom: 16px; transform: scale(.8) rotate(40deg); }
+.xb-fish .fpond .rip { position: absolute; left: 50%; top: 58%; width: 40px; height: 14px; margin: -7px 0 0 -20px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .6); animation: rip 2.4s ease-out infinite; }
+.xb-fish .fpond .rip.r2 { animation-delay: 1.2s; }
+@keyframes rip { from { transform: scale(.4); opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
+.xb-fish .fpond .bob { position: absolute; left: 50%; top: 58%; width: 18px; height: 26px; margin: -24px 0 0 -9px; animation: bobFloat 1.8s ease-in-out infinite; }
+.xb-fish .fpond .bob::before { content: ""; position: absolute; left: 7px; top: -10px; width: 4px; height: 12px; border-radius: 2px; background: #2a2733; }
+.xb-fish .fpond .bob::after { content: ""; position: absolute; inset: 0; border-radius: 50% 50% 46% 46%; background: linear-gradient(#ef5a6f 0 52%, #fff 52%); box-shadow: 0 2px 4px rgba(0, 0, 0, .25); }
+.xb-fish .fpond .line { position: absolute; right: -10px; top: -20px; width: 60%; height: 82px; border-left: 1.5px solid rgba(255, 255, 255, .55); border-radius: 0 0 0 100%; transform-origin: top right; }
+@keyframes bobFloat { 50% { transform: translateY(3px) rotate(-4deg); } }
+.xb-fish .fpond.bite .bob { animation: bobDip .18s ease-in-out 3; }
+@keyframes bobDip { 50% { transform: translateY(12px); } }
+.xb-fish .fpond .bang { position: absolute; left: 50%; top: 18%; transform: translateX(-50%) scale(0); font: 900 34px/1 sans-serif; color: #ffd84a; text-shadow: 0 2px 0 #c0506f, 0 0 14px rgba(255, 216, 74, .9); }
+.xb-fish .fpond.bite .bang { animation: bang .45s cubic-bezier(.3, 1.8, .5, 1) forwards; }
+@keyframes bang { to { transform: translateX(-50%) scale(1); } }
+
+/* 搏斗：左边是水柱，金色区间里有条鱼影；右边是收线圈 */
+.xb-fish .fstat { display: flex; align-items: baseline; justify-content: center; gap: 8px; margin-bottom: 10px; }
+.xb-fish .fstat b { font: 800 17px/1 "Noto Serif SC", serif; color: #c0506f; animation: fpop .4s cubic-bezier(.3, 1.6, .5, 1); }
+.xb-fish .fstat span { font-size: 12.5px; color: var(--ink-soft, #7a7380); }
+.xb-fish .fgame { display: flex; gap: clamp(22px, 6vw, 44px); justify-content: center; align-items: center; cursor: pointer; padding: 4px 0; }
+.xb-fish .fbar { position: relative; width: 70px; height: clamp(240px, 42vh, 340px); border-radius: 29px; overflow: hidden;
+  background: linear-gradient(180deg, #8fd0e2, #3f93b3 60%, #2a6688); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .7), inset 0 6px 14px rgba(0, 30, 50, .35), 0 6px 16px rgba(40, 90, 120, .25); }
+.xb-fish .fbar::before { content: ""; position: absolute; inset: 0; opacity: .55; background-image: radial-gradient(circle, rgba(255, 255, 255, .9) 0 1.5px, transparent 2.5px), radial-gradient(circle, rgba(255, 255, 255, .7) 0 1px, transparent 2px);
+  background-size: 22px 60px, 15px 44px; background-position: 6px 0, 30px 20px; animation: bubbles 3s linear infinite; }
+@keyframes bubbles { to { background-position: 6px -60px, 30px -24px; } }
+.xb-fish .fbar::after { content: ""; position: absolute; left: 8px; top: 10px; bottom: 10px; width: 6px; border-radius: 3px; background: linear-gradient(rgba(255, 255, 255, .55), rgba(255, 255, 255, 0)); }
+.xb-fish .fzone { position: absolute; left: 5px; right: 5px; border-radius: 22px; display: grid; place-items: center;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #e8b53a) 35%, transparent), color-mix(in srgb, var(--tc, #e8b53a) 60%, transparent), color-mix(in srgb, var(--tc, #e8b53a) 35%, transparent));
+  border: 2px solid color-mix(in srgb, var(--tc, #e8b53a) 85%, #fff); transition: box-shadow .2s, background .2s; }
+.xb-fish .fzone.on { background: linear-gradient(90deg, color-mix(in srgb, var(--tc, #e8b53a) 60%, #fff), var(--tc, #e8b53a), color-mix(in srgb, var(--tc, #e8b53a) 60%, #fff)); box-shadow: 0 0 16px var(--tc, #ffd56b), inset 0 0 8px rgba(255, 255, 255, .7); }
+.xb-fish .fzone .ffish { width: 34px; height: 20px; opacity: .55; animation: fwig .5s ease-in-out infinite alternate; }
+.xb-fish .fzone.on .ffish { opacity: .9; }
+@keyframes fwig { from { transform: rotate(-8deg) translateX(-2px); } to { transform: rotate(8deg) translateX(2px); } }
+.xb-fish .fptr { position: absolute; left: 50%; width: 24px; height: 30px; margin-left: -12px; z-index: 2; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+.xb-fish .fptr::before { content: ""; position: absolute; left: 9px; top: -9px; width: 4px; height: 11px; border-radius: 2px; background: #2a2733; }
+.xb-fish .fptr::after { content: ""; position: absolute; inset: 0; border-radius: 50% 50% 46% 46%; background: linear-gradient(#ef5a6f 0 50%, #fff 50%); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .08); }
+.xb-fish .fside { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.xb-fish .fring { position: relative; width: clamp(150px, 22vh, 190px); aspect-ratio: 1; }
+.xb-fish .fring > svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.xb-fish .fring > svg circle { fill: none; stroke-width: 11; }
+.xb-fish .fring .trk { stroke: #e6eef1; }
+.xb-fish .fring .arc { stroke: url(#fgrad); stroke-linecap: round; stroke-dasharray: 326.7; transition: stroke-dashoffset .08s linear; }
+.xb-fish .fring .spk { position: absolute; inset: 0; border-radius: 50%; animation: spin 1.2s linear infinite paused; background: conic-gradient(from 0deg, transparent 0 85%, rgba(255, 255, 255, .7) 92%, transparent 100%); -webkit-mask: radial-gradient(closest-side, transparent 78%, #000 79% 94%, transparent 95%); mask: radial-gradient(closest-side, transparent 78%, #000 79% 94%, transparent 95%); }
+.xb-fish .fring.reeling .spk { animation-play-state: running; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.xb-fish .fcore { position: absolute; inset: 15%; border-radius: 50%; display: grid; place-items: center; align-content: center; gap: 2px;
+  background: radial-gradient(circle at 50% 35%, #fff, #eef6f8); box-shadow: inset 0 2px 8px rgba(40, 90, 120, .15); }
+.xb-fish .fcore .fshadow { width: 58px; height: 34px; color: #2b6f8f; opacity: .55; animation: fwig .35s ease-in-out infinite alternate; }
+.xb-fish .fcore b { font: 800 22px/1 ui-rounded, "SF Pro Rounded", sans-serif; color: #2f5d72; font-variant-numeric: tabular-nums; }
+.xb-fish .ftip { margin: 0; min-width: 120px; text-align: center; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; color: #2f7d52; background: #e4f5ea; transition: background .2s, color .2s; }
+.xb-fish .ftip.out { color: #c0506f; background: #fde7ec; }
+.xb-fish .ftip.danger { color: #fff; background: #e2556f; animation: fshake .12s linear infinite; }
+.xb-fish .fight.shake .fbar { animation: fshake .12s linear infinite; }
+.xb-fish .fight.shake .fring { animation: fshake .16s linear infinite; }
 @keyframes fshake { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
-.xb-fish .fcatch { display: flex; gap: 14px; align-items: center; margin: 6px 0 12px; }
-.xb-fish .fcatch .fpic { width: 120px; height: 90px; flex: 0 0 auto; display: grid; place-items: center; background: radial-gradient(#fff, #f3e9df); border-radius: 14px; animation: fpop .5s cubic-bezier(.3, 1.6, .5, 1); }
+
+/* 钓上来：鱼跳出水面 + 一圈光点 */
+.xb-fish .fcatch { position: relative; display: flex; gap: 14px; align-items: center; margin: 6px 0 14px; }
+.xb-fish .fcatch .fpic { position: relative; width: clamp(128px, 34vw, 180px); height: clamp(100px, 26vw, 136px); flex: 0 0 auto; display: grid; place-items: center; background: radial-gradient(#fff, #e6f2f5); border-radius: 16px; animation: fjump .7s cubic-bezier(.3, 1.5, .5, 1); }
 .xb-fish .fcatch .fpic img, .xb-fish .fcatch .fpic svg { max-width: 100%; max-height: 100%; }
+@keyframes fjump { 0% { transform: translateY(40px) scale(.4) rotate(-25deg); opacity: 0; } 60% { transform: translateY(-10px) scale(1.06) rotate(6deg); opacity: 1; } }
 @keyframes fpop { from { transform: scale(.3) rotate(-20deg); } }
+.xb-fish .fburst { position: absolute; left: 64px; top: 50%; width: 0; height: 0; pointer-events: none; }
+.xb-fish .fburst i { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: var(--c, #ffd84a); animation: fspark .9s ease-out forwards; transform: rotate(var(--a)) translateX(0); }
+@keyframes fspark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(10px) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--r, 80px)) scale(.4); } }
 .xb-fish .fcatch h3 { margin: 4px 0 2px; font-size: 18px; }
 .xb-fish .fcatch p { margin: 2px 0; font-size: 12.5px; }
 .xb-fish .fnote { color: var(--ink-soft, #7a7380); }
-.xb-fish .fprice b { color: #c0506f; font-size: 15px; }
+.xb-fish .fprice b { color: #c0506f; font-size: 16px; }
 .xb-fish .ftier, .xb-fish .fnew { display: inline-block; font-size: 11px; color: #fff; padding: 1px 8px; border-radius: 999px; margin-right: 4px; }
 .xb-fish .fnew { background: #ef5a6f; }
 .xb-fish .t4 .fpic { box-shadow: 0 0 0 2px #e0a325, 0 0 16px rgba(224, 163, 37, .6); }
+.xb-fish .flost { font-size: 40px; text-align: center; margin-top: 4px; animation: fswim 1.2s ease-in forwards; }
+@keyframes fswim { to { transform: translateX(140px) rotate(10deg); opacity: 0; } }
 .xb-cell.fishc .fpic { display: grid; place-items: center; background: radial-gradient(#fff, #f3ece4); }
 .xb-cell.fishc .fpic svg, .xb-cell.fishc .fpic img { width: 86%; }
 /* 钓鱼时把摇杆和右下角按钮收起来，免得手一碰就走开 */
@@ -979,4 +1095,29 @@ body.hall .xb-stage, body.hall .xb-ctl, body.hall .xb-joy, body.hall .xb-gift, b
 .xb-fish .fbanner.t3 { color: #8a4bc0; }
 .xb-fish .fbanner.t4 { font-size: 20px; color: #fff; background: linear-gradient(90deg, #f6c84a, #ff8a3d, #f6c84a); border-radius: 12px; padding: 6px 0; text-shadow: 0 1px 2px rgba(120, 60, 0, .5); box-shadow: 0 0 20px rgba(246, 200, 74, .7); }
 .xb-fish .t3 .fpic { box-shadow: 0 0 0 2px #a66ad6, 0 0 14px rgba(166, 106, 214, .5); }
-.xb-fish .t4 .fpic { background: radial-gradient(#fffbe6, #f6d77a); animation: fpop .5s cubic-bezier(.3, 1.6, .5, 1), fglow 1.6s ease-in-out infinite; }
+.xb-fish .t4 .fpic { background: radial-gradient(#fffbe6, #f6d77a); animation: fjump .7s cubic-bezier(.3, 1.5, .5, 1), fglow 1.6s ease-in-out infinite; }
+/* 长列表「查看更多」 */
+.xb-list .xb-more-li { justify-content: center; border: 0; padding: 8px 0 2px; }
+.xb-more { border: 1px dashed rgba(200, 130, 160, .55); background: #fff8fa; color: #b0607a; border-radius: 999px; padding: 7px 18px; font-size: 13px; cursor: pointer; }
+.xb-more:hover { background: #fff0f5; }
+div.xb-more-li { grid-column: 1 / -1; display: flex; justify-content: center; padding: 6px 0 2px; }
+/* 许愿礼物插画 */
+.xb-wish-icon .wg-img { width: 86%; height: 86%; object-fit: contain; }
+.sl-gift .ic .wg-img { width: 54px; height: 54px; object-fit: contain; display: block; }
+.wg-inline .wg-img { width: 26px; height: 26px; object-fit: contain; vertical-align: -8px; margin-right: 4px; }
+
+/* 钓鱼页下半部分：今天的鱼篓 + 还没遇见的鱼 */
+.xb-fish .fpeek { margin-top: 18px; display: grid; gap: 10px; }
+.xb-fish .fpeek h4 { margin: 0 0 6px; font-size: 13px; color: #4f6470; display: flex; justify-content: space-between; }
+.xb-fish .fpeek h4 button { border: 0; background: none; color: #2f8fb0; font-size: 12.5px; cursor: pointer; }
+.xb-fish .fstrip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; }
+.xb-fish .fstrip > * { flex: 0 0 auto; width: 74px; height: 58px; border-radius: 12px; display: grid; place-items: center; background: radial-gradient(#fff, #e9f3f6); box-shadow: 0 0 0 1px rgba(120, 170, 190, .22); border: 0; padding: 4px; cursor: pointer; }
+.xb-fish .fstrip img, .xb-fish .fstrip svg { max-width: 100%; max-height: 100%; }
+.xb-fish .fstrip .sec img { filter: brightness(0) opacity(.28); }
+.xb-fish .fstrip .empty { width: auto; padding: 0 14px; font-size: 12.5px; color: var(--ink-soft, #7a7380); cursor: default; }
+.xb-fish .fpeek > div { min-width: 0; }
+.xb-fish .fmain { overflow-x: hidden; }
+/* 分区切换（进出手办屋等）：淡出成暖白，中间一行地名 */
+.xb-zonefade { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: #fbf4ec; opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+.xb-zonefade.on { opacity: 1; pointer-events: auto; }
+.xb-zonefade span { font: 700 20px/1 "Noto Serif SC", serif; letter-spacing: .3em; color: #8a4b5a; opacity: .85; }
