@@ -717,12 +717,16 @@
     const got = S.collection || {}, met = S.meets || {};
     const nPc = Object.keys(got).length, nCh = Object.keys(met).length;
     const tiers = { 1: "普通", 2: "少见", 3: "稀有" };
-    const pcs = D.DESTS.map((d) => got[d.id]
+    const { REGIONS: RG = [], PLACES: PLC = {} } = PL();
+    const byRegion = (cell) => { const groups = RG.map((r) => [r, D.DESTS.filter((d) => PLC[d.id]?.region === r)]).filter(([, L]) => L.length);
+      const rest = D.DESTS.filter((d) => !RG.includes(PLC[d.id]?.region)); if (rest.length) groups.push(["其他", rest]);
+      return groups.map(([r, L]) => `<h3 class="xb-grp">${r}<small>${L.filter((d) => got[d.id]).length} / ${L.length}</small></h3><div class="xb-grid">${L.map(cell).join("")}</div>`).join(""); };
+    const pcCell = (d) => got[d.id]
       ? `<button class="xb-cell" data-pc="${d.id}"><span class="xb-tier t${d.tier}">${tiers[d.tier]}</span><div class="thumb" style="background-image:${pcSrc(d.id) ? `url(${pcSrc(d.id)})` : fallbackBg(d.id)}"></div><p>${esc(d.place)}</p></button>`
-      : `<div class="xb-cell locked"><span class="xb-tier t${d.tier}">${tiers[d.tier]}</span><div class="thumb"><span class="q">?</span></div><p>还没去过</p></div>`).join("");
-    const svs = D.DESTS.map((d) => got[d.id]
+      : `<div class="xb-cell locked"><span class="xb-tier t${d.tier}">${tiers[d.tier]}</span><div class="thumb"><span class="q">?</span></div><p>还没去过</p></div>`;
+    const svCell = (d) => got[d.id]
       ? `<button class="xb-cell" data-pc="${d.id}"><div class="thumb sq" style="background-image:url(${svSrc(d.id)})"></div><p>${esc(d.gift)}</p></button>`
-      : `<div class="xb-cell locked"><div class="thumb sq"><span class="q">?</span></div><p>？？？</p></div>`).join("");
+      : `<div class="xb-cell locked"><div class="thumb sq"><span class="q">?</span></div><p>？？？</p></div>`;
     // 旅伴分两组：鸣潮、高能手办团；还没遇见的是剪影，名字先藏起来
     const chCell = (c) => met[c.id]
       ? `<button class="xb-cell ch" data-companion="${c.id}"><div class="thumb sq ch-img" style="background-image:url(${chSrc(c.id)})"></div><p>${esc(c.name)}<br><span class="xb-count">遇见 ${met[c.id]} 次</span></p></button>`
@@ -733,9 +737,18 @@
     const wishes = (S.wishes || []).map(w => wishById[w.gift]).filter(Boolean);
     const wishList = wishes.length ? wishes.map(g => `<div class="xb-cell"><div class="thumb sq xb-wish-icon">${g.icon}</div><p><strong>${esc(g.name)}</strong><br>${esc(g.note)}</p></div>`).join("")
       : '<p class="sub">许愿树抽到的礼物会收在这里。</p>';
+    // 礼物记录：每次带回来的东西，按天分组，新的在上面
+    const hist = (S.history || []).filter((g) => DEST[g.dest]);
+    const day = (t) => { const d = new Date(t); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+    const logItem = (g, i) => { const d = DEST[g.dest], c = g.meet && CHAR[g.meet];
+      const tags = [g.first ? "见面礼" : "", g.money > 0 ? `¥${g.money}` : "", g.frag > 0 ? `碎片 +${g.frag}` : "", g.coupon ? "奶茶券 1 张" : "", g.newStamp ? "新明信片" : "", g.skinDone ? "集齐一个皮肤" : "", c ? `遇见 ${c.name}` : "", g.special ? `特别礼物：${g.special.title}` : ""].filter(Boolean);
+      return `<li class="xb-log"><span class="t">${hm(g.at)}</span><div><button class="xb-link" data-log="${i}">${esc(d.place)}</button><small> · 带回 ${esc(d.gift)}</small><div class="tags">${tags.map((x) => `<i>${esc(x)}</i>`).join("")}</div></div></li>`; };
+    let lastDay = "";
+    const logs = hist.length ? `<ul class="xb-list xb-loglist">${hist.map((g, i) => { const k = day(g.at), h = k !== lastDay ? `<li class="xb-logday">${k}</li>` : ""; lastDay = k; return h + logItem(g, i); }).join("")}</ul><p class="sub">共 ${hist.length} 份礼物${hist.length >= 300 ? "（只保留最近 300 份）" : ""}</p>`
+      : '<p class="sub">还没有领过礼物。</p>';
     sheet(`<h2>小屋收藏</h2><p class="sub">去过 ${nPc} / ${D.DESTS.length} 个地方 · 遇见 ${nCh} / ${D.CHARS.length} 位旅伴</p>
-      <div class="xb-tabs"><button data-t="pc">明信片</button><button data-t="sv">纪念品</button><button data-t="ch">旅伴</button><button data-t="wish">许愿礼物</button></div>
-      <div class="xb-grid" data-g="pc">${pcs}</div><div class="xb-grid" data-g="sv">${svs}</div><div data-g="ch">${chs}</div><div class="xb-grid" data-g="wish">${wishList}</div>`, (el) => {
+      <div class="xb-tabs"><button data-t="pc">明信片</button><button data-t="sv">纪念品</button><button data-t="ch">旅伴</button><button data-t="wish">许愿礼物</button><button data-t="log">礼物记录</button></div>
+      <div data-g="pc">${byRegion(pcCell)}</div><div data-g="sv">${byRegion(svCell)}</div><div data-g="log">${logs}</div><div data-g="ch">${chs}</div><div class="xb-grid" data-g="wish">${wishList}</div>`, (el) => {
       const show = (t) => { tab = t; el.querySelectorAll("[data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === t)); el.querySelectorAll("[data-g]").forEach((g) => (g.hidden = g.dataset.g !== t)); };
       el.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => show(b.dataset.t)));
       el.querySelectorAll("[data-pc]").forEach((b) => b.addEventListener("click", () => {
@@ -743,6 +756,7 @@
         openPostcard(g, () => openAlbum(tab));
       }));
       el.querySelectorAll("[data-companion]").forEach(b => b.onclick = () => openCompanion(b.dataset.companion));
+      el.querySelectorAll("[data-log]").forEach((b) => b.addEventListener("click", () => openPostcard(hist[Number(b.dataset.log)], () => openAlbum("log"))));
       show(tab);
     });
   }
@@ -877,10 +891,10 @@
       });
       return;
     }
-    const unused = S.coupons.filter((c) => !c.used);
+    const unused = S.coupons.filter((c) => !c.used), usedRecent = who() === "泽" ? S.coupons.filter((c) => c.used).slice(0, 3) : []; // 撤销兑现只给泽泽用
     sheet(`<h2>记账</h2><p class="sub">余额 ${money(S.wallet.balance)} · 碎片 ${S.frag.given}/${S.frag.target} · 待兑现皮肤 ${S.frag.pendingSkins} · 待投递 ${S.queued || 0} 份</p>
       <div class="xb-sec"><h3>扣减余额（兑换掉的钱）</h3><div class="xb-row"><input class="xb-input" id="amt" type="number" min="0" step="0.01" placeholder="金额" style="max-width:110px"><input class="xb-input" id="amtNote" placeholder="备注，例如：兑换了一顿火锅"><button class="xb-btn" id="doDeduct">扣减</button></div></div>
-      <div class="xb-sec"><h3>奶茶券</h3>${unused.length ? `<ul class="xb-list">${unused.map((c) => `<li><span>${esc(c.title)} · ${md(c.at)}</span><button class="xb-link" data-use="${c.id}">已兑现</button></li>`).join("")}</ul>` : `<p class="sub">没有待兑现的券。</p>`}</div>
+      <div class="xb-sec"><h3>奶茶券</h3>${unused.length ? `<ul class="xb-list">${unused.map((c) => `<li><span>${esc(c.title)} · ${md(c.at)}</span><button class="xb-link" data-use="${c.id}">已兑现</button></li>`).join("")}</ul>` : `<p class="sub">没有待兑现的券。</p>`}${usedRecent.length ? `<p class="sub" style="margin-top:8px">点错了？最近兑现的券可以撤销：</p><ul class="xb-list">${usedRecent.map((c) => `<li><span>${esc(c.title)} · ${md(c.at)}（${md(c.usedAt || c.at)} 已兑现）</span><button class="xb-link" data-unuse="${c.id}">撤销兑现</button></li>`).join("")}</ul>` : ""}</div>
       <div class="xb-sec"><h3>皮肤</h3>${S.frag.pendingSkins ? `<button class="xb-btn" id="doSkin">兑现一个皮肤</button>` : `<p class="sub">还没有集齐的皮肤。</p>`}</div>
       <div class="xb-sec"><h3>定向投递：下一次回家一定带回</h3><input class="xb-input" id="qTitle" placeholder="标题，例如：生日快乐" style="width:100%"><textarea class="xb-input" id="qText" placeholder="想让雪宝带给她的话" style="margin-top:6px"></textarea><div class="xb-row"><button class="xb-btn" id="doQueue">放进背包</button></div></div>
       <p class="xb-err" id="err"></p><p class="xb-row"><button class="xb-link" id="logout">退出记账</button></p>`, (el) => {
@@ -890,6 +904,7 @@
       };
       el.querySelector("#doDeduct").addEventListener("click", () => run({ op: "deduct", amount: el.querySelector("#amt").value, note: el.querySelector("#amtNote").value }));
       el.querySelectorAll("[data-use]").forEach((b) => b.addEventListener("click", () => run({ op: "useCoupon", id: b.dataset.use })));
+      el.querySelectorAll("[data-unuse]").forEach((b) => b.addEventListener("click", () => run({ op: "unuseCoupon", id: b.dataset.unuse })));
       el.querySelector("#doSkin")?.addEventListener("click", () => run({ op: "redeemSkin" }));
       el.querySelector("#doQueue").addEventListener("click", () => run({ op: "queue", title: el.querySelector("#qTitle").value, text: el.querySelector("#qText").value }));
       el.querySelector("#logout").addEventListener("click", () => { sessionStorage.removeItem("xuebao:pw"); closeSheet(); });

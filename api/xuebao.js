@@ -7,6 +7,7 @@
  *   POST /api/xuebao {action:"admin", password, op, ...}  记账口令操作：
  *        op=deduct {amount, note}     扣减余额（兑换）
  *        op=useCoupon {id, note}      核销一张奶茶券
+ *        op=unuseCoupon {id}          撤销核销（点错了），券回到能用
  *        op=redeemSkin {note}         兑现一个已集齐的皮肤
  *        op=queue {title, text}       定向投递：下一次回家一定带回这个
  *        op=unqueue {id}              撤回定向投递
@@ -252,7 +253,7 @@ const view = (s, now, extra = {}) => {
     frag: { given: s.frag.given, target: TARGET, pendingSkins: s.frag.pendingSkins, redeemed: s.frag.redeemed, total: s.frag.total },
     coupons: s.coupons.slice(0, 40),
     collection: s.collection, meets: s.meets,
-    history: s.history.slice(0, 60),
+    history: s.history.slice(0, 300),
     wishes: (s.wishes || []).map(wishOut),
     queued: s.queue.length,
     adminEnabled: Boolean(process.env.XUEBAO_PASSWORD),
@@ -344,6 +345,12 @@ async function handle(req, res) {
         const c = s.coupons.find((x) => x.id === body.id && !x.used);
         if (!c) { sendJson(res, 404, { error: "这张券不存在或已经用过了。" }); return; }
         Object.assign(c, { used: true, usedAt: now, note: note || "已兑现" });
+        break;
+      }
+      case "unuseCoupon": {
+        const c = s.coupons.find((x) => x.id === body.id && x.used);
+        if (!c) { sendJson(res, 404, { error: "这张券不存在或还没用过。" }); return; }
+        c.used = false; delete c.usedAt; delete c.note;
         break;
       }
       case "redeemSkin": {
