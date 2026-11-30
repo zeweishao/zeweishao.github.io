@@ -891,7 +891,7 @@
       });
       return;
     }
-    const unused = S.coupons.filter((c) => !c.used), usedRecent = who() === "泽" ? S.coupons.filter((c) => c.used).slice(0, 3) : []; // 撤销兑现只给泽泽用
+    const unused = S.coupons.filter((c) => !c.used), usedRecent = S.coupons.filter((c) => c.used).slice(0, 3); // 撤销兑现：能进记账（有口令）就是泽泽
     sheet(`<h2>记账</h2><p class="sub">余额 ${money(S.wallet.balance)} · 碎片 ${S.frag.given}/${S.frag.target} · 待兑现皮肤 ${S.frag.pendingSkins} · 待投递 ${S.queued || 0} 份</p>
       <div class="xb-sec"><h3>扣减余额（兑换掉的钱）</h3><div class="xb-row"><input class="xb-input" id="amt" type="number" min="0" step="0.01" placeholder="金额" style="max-width:110px"><input class="xb-input" id="amtNote" placeholder="备注，例如：兑换了一顿火锅"><button class="xb-btn" id="doDeduct">扣减</button></div></div>
       <div class="xb-sec"><h3>奶茶券</h3>${unused.length ? `<ul class="xb-list">${unused.map((c) => `<li><span>${esc(c.title)} · ${md(c.at)}</span><button class="xb-link" data-use="${c.id}">已兑现</button></li>`).join("")}</ul>` : `<p class="sub">没有待兑现的券。</p>`}${usedRecent.length ? `<p class="sub" style="margin-top:8px">点错了？最近兑现的券可以撤销：</p><ul class="xb-list">${usedRecent.map((c) => `<li><span>${esc(c.title)} · ${md(c.at)}（${md(c.usedAt || c.at)} 已兑现）</span><button class="xb-link" data-unuse="${c.id}">撤销兑现</button></li>`).join("")}</ul>` : ""}</div>
