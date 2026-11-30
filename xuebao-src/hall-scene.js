@@ -22,6 +22,7 @@ import { buildFireplace } from "./fireplace.js";
 import { buildGarden } from "./garden.js";
 import { buildEntrances } from "./entrances.js";
 import { buildFigureHouse } from "./figurehouse.js";
+import { buildShrineInner } from "./shrine-inner.js";
 import { buildWeather } from "./weather.js";
 import { buildGardenExtras } from "./garden-extras.js";
 import { addHallDetails } from "./hall-details.js";
@@ -299,6 +300,8 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   const extras = buildGardenExtras(THREE, scene, { heightAt: garden.heightAt, mobile, Z0: garden.Z0 });
   // ---------- 樱花神社（shrine.js）：草坪左边外的小坡上，鸟居朝着喷泉 ----------
   const shrine = buildShrine(THREE, scene, { heightAt: garden.heightAt, mobile, x: garden.SHRINE.x, z: garden.SHRINE.z });
+  // 神社本殿内部：独立的一个区（shrine），放在花园外面；那块地按平地算
+  const sIn = buildShrineInner(THREE, scene, { A: "xuebao-assets/", maxAniso, mobile }); garden.flats.push(sIn.flat);
   // ---------- 主角形象：小绘梨衣（eri-model.js，精模 xuebao-3d/eri.glb，换装接口见 eri-model.js 顶部）----------
   // 动作还是弗洛洛那一套（xuebao.glb 的 14 段动画在后台照常播），每帧把骨骼姿势转到绘梨衣身上（wearEri / driveEri）
   const eri = buildEri(THREE);
@@ -338,12 +341,26 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   const envs = {};
   function loadSky(k) { return envs[k] ||= new Promise((res) => hdrLoader.load(`${R}hdri/${SKY[k]}_1k.hdr`, (t) => { t.mapping = THREE.EquirectangularReflectionMapping; res({ bg: t, env: pmrem.fromEquirectangular(t).texture }); })); }
   let skyKey = null;
-  async function setSky(k) { if (k === skyKey) return; skyKey = k; const s = await loadSky(k); if (skyKey !== k) return; if (zone.id !== "main") { zone.bg = s.bg; scene.environment = s.env; return; } scene.background = s.bg; scene.environment = s.env; }
+  async function setSky(k) { if (k === skyKey) return; skyKey = k; const s = await loadSky(k); if (skyKey !== k) return; zone.sky = s.bg; scene.environment = s.env; if (!zone.cubeBg) scene.background = s.bg; zone.capKey = ""; }
   // ---------- 分区（场景切换）----------
   // 每个“区”只画自己的东西。现在有：main（客厅+花园）、figures（手办屋）。以后加新场景照这个接口：进门淡出 → 换场景 → 淡入。
   // 进手办屋：拍一张当下花园的全景当背景（天气、时间都对得上），其余东西全部不画，再加载 3D 手办；出来时释放手办、恢复花园。
-  const zone = { id: "main", busy: false, bg: null, bgRot: null, bgI: 1, keep: null, cube: null };
-  const zoneFade = document.createElement("div"); zoneFade.className = "xb-zonefade"; zoneFade.innerHTML = "<span></span>"; host.append(zoneFade);
+  // 三个区：room（客厅）、garden（花园）、figures（手办屋）；扮演泽泽时是 all（全都画，不分区）
+  const zone = { id: null, busy: false, sky: null, cubeBg: null, cubes: {}, hide: [], vis: new Map(), keep: null, movHid: new Map(), capAt: 0, caps: 0, capKey: "" };
+  const SKYROT = new THREE.Euler(0, Math.PI, 0);
+  const zoneFade = document.createElement("div"); zoneFade.className = "xb-zonefade"; zoneFade.innerHTML = "<span></span><small></small>"; host.append(zoneFade);
+  const ZLINES = ["慢慢走，别着急～", "小黄鸭也跟着来啦", "风里有樱花的味道", "雪宝推开了门……", "要去的地方，都有你"];
+  // 换场景的过场：随机一张壁纸（XBWallpaper，见 xuebao.html），至少停 1 秒让人看清
+  async function zoneShow(on, to) {
+    if (on) {
+      const u = window.XBWallpaper?.next(to); if (u) zoneFade.style.backgroundImage = `url("${u}")`;
+      zoneFade.querySelector("small").textContent = ZLINES[Math.floor(Math.random() * ZLINES.length)];
+      zoneFade.classList.add("on"); await zoneWait(420); zoneShow.t0 = performance.now();
+    } else {
+      const left = 900 - (performance.now() - (zoneShow.t0 || 0)); if (left > 0) await zoneWait(left);
+      zoneFade.classList.remove("on"); await zoneWait(400);
+    }
+  }
   const zoneWait = (ms) => new Promise((r) => setTimeout(r, ms));
   scene.backgroundRotation.set(0, Math.PI, 0); scene.environmentRotation.set(0, Math.PI, 0);
 
@@ -459,9 +476,9 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   contact.material.blending = THREE.CustomBlending; contact.material.blendSrc = THREE.ZeroFactor; contact.material.blendDst = THREE.OneMinusSrcAlphaFactor;
   contact.renderOrder = 2; scene.add(contact);
   // 能走的地方：一张地面网格（walkmap.js）。大厅前半 + 两张沙发中间的过道 + 门洞 + 花园，家具和树挖掉
-  const WM = createWalkMap({ x0: -12.6, x1: 8, z0: -19, z1: FRONT });
+  const WM = createWalkMap({ x0: -12.6, x1: 24.6, z0: -19, z1: FRONT }); // x 到 24.6：右边外面是神社本殿内部（独立场景）
   WM.rect(-1.8, 2.0, -1.05, FRONT - 0.75).rect(-0.85, 0.85, -D + 0.75, -1.05).circle(0, SAL.z, 0.62);
-  garden.walk(WM); wishTree.walk(WM); WM.rect(-.68,1.08,FRONT-.72,FRONT,0); ent.walk(WM); fh.walk(WM); extras.walk(WM); WM.circle(wx.snowman.x, wx.snowman.z, 0.3); shrine.walk(WM);
+  garden.walk(WM); wishTree.walk(WM); WM.rect(-.68,1.08,FRONT-.72,FRONT,0); ent.walk(WM); fh.walk(WM); extras.walk(WM); WM.circle(wx.snowman.x, wx.snowman.z, 0.3); shrine.walk(WM); sIn.walk(WM);
   wx.snowifyTree(scene, (o) => o === xb || o === ze.root || o === snowStand || o === fireplace.root); // 先给屋外材质都装上积雪着色器（平时为 0，不影响画面），下雪时不再卡一下
   const walkClamp = (x, z) => WM.clamp(x, z);
   // 只展示已加载的精模。新版失败时尝试上一版，加载期间保持人物隐藏。
@@ -1248,7 +1265,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     if (view.peek) _tgt.copy(view.peek); else _tgt.set(xb.position.x, 0.5 + xb.position.y * 0.5 - char.sit * 0.12, xb.position.z);
     const fk = view.peek ? 3 : 4; view.focus.x = damp(view.focus.x, _tgt.x, fk, dt); view.focus.y = damp(view.focus.y, _tgt.y, fk, dt); view.focus.z = damp(view.focus.z, _tgt.z, fk, dt);
     _dir.set(Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch));
-    BOUND = view.focus.z < garden.Z0 - 0.2 ? BOUND_OUT : BOUND_IN; view.maxDist = BOUND === BOUND_OUT ? 6.2 : (view.inMax || 3.6); if (view.distT > view.maxDist) view.distT = view.maxDist; // 花园里可以拉得更远，看全景 // 雪宝出了门，镜头就在花园里转
+    BOUND = zone.id === "shrine" ? sIn.bound : view.focus.z < garden.Z0 - 0.2 ? BOUND_OUT : BOUND_IN; view.maxDist = BOUND === BOUND_OUT ? 6.2 : BOUND === sIn.bound ? 4.2 : (view.inMax || 3.6); if (view.distT > view.maxDist) view.distT = view.maxDist; // 花园里可以拉得更远，看全景 // 雪宝出了门，镜头就在花园里转
     // 撞墙：沿视线往回收，收得快、放得慢
     let tmax = view.dist; const f = view.focus;
     [["x", BOUND.x0, BOUND.x1], ["y", BOUND.y0, BOUND.y1], ["z", BOUND.z0, BOUND.z1]].forEach(([ax, lo, hi]) => { const d = _dir[ax]; if (Math.abs(d) < 1e-4) return; const tt = ((d > 0 ? hi : lo) - f[ax]) / d; if (tt > 0) tmax = Math.min(tmax, tt); });
@@ -1289,38 +1306,108 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     target.visible = dotM.visible = !!tgt;
     puffs.forEach((m) => { const u = m.userData; u.t += dt; const k = Math.min(1, u.t / 0.55); m.visible = k < 1; if (!m.visible) return; m.scale.setScalar(u.s * (0.25 + k * 0.9)); m.material.opacity = (1 - k) * 0.85; });
   }
-  function stepZone() {
-    if (zone.busy || playerZe) return;
-    const d = fh.distTo(xb.position);
-    if (zone.id === "main" && d < 1.15) switchZone("figures");
-    else if (zone.id === "figures" && d > 1.55) switchZone("main");
+  // 门所在的墙面：z 比它大是客厅，比它小是花园
+  const ZCUT = -D - 0.15, _wp = new THREE.Vector3();
+  const sideOf = (p) => (p.z > ZCUT ? "room" : "garden");
+  const movers = () => [ze.root, furo.root, ...extras.movers];
+  // 把场景里的东西分成“只在客厅 / 只在花园 / 两边都有”。跨过门墙的（房子外壳、大组）往下拆到子物体再分；会走动的人和宠物不分，每帧按位置决定
+  function classify() {
+    const room = [], gar = [], box = new THREE.Box3(), skip = new Set([xb, contact, camera, sun.target, focusSp, sIn.root, ...movers()]), anc = new Set();
+    movers().forEach((m) => { for (let p = m.parent; p && p !== scene; p = p.parent) anc.add(p); });
+    const walk = (o, depth) => {
+      if (skip.has(o) || o.isLight || o.isSprite || o.isPoints || o.isLineSegments) return;
+      if (anc.has(o)) { o.children.forEach((c) => walk(c, depth + 1)); return; }
+      if (o === fh.root) { gar.push(o); return; }
+      box.setFromObject(o); if (box.isEmpty()) return;
+      if (box.min.z > ZCUT) room.push(o); else if (box.max.z < ZCUT) gar.push(o);
+      else if (depth < 5 && o.children.length) o.children.forEach((c) => walk(c, depth + 1));
+    };
+    scene.children.forEach((o) => walk(o, 0));
+    return { room, garden: gar };
   }
-  async function switchZone(to) {
-    zone.busy = true;
-    zoneFade.querySelector("span").textContent = to === "figures" ? "手办屋" : "花园";
-    zoneFade.classList.add("on"); await zoneWait(320);
-    if (to === "figures") {
-      // 拍全景：手办屋和人先藏起来，只拍外面
-      if (!zone.cube) zone.cube = new THREE.CubeCamera(0.1, 80, new THREE.WebGLCubeRenderTarget(mobile ? 384 : 768, { type: THREE.HalfFloatType }));
-      const c = fh.center; zone.cube.position.set(c.x, c.y + 1.3, c.z);
-      // 拍之前把手办屋、人、牌子和各种飘在空中的图标都藏起来，免得被拍进背景里
-      const rings = new Set(markers.map((m) => m.userData.ring).filter(Boolean));
-      const hid = scene.children.filter((o) => o.visible && (o === fh.root || o === xb || o === contact || o.isSprite || o.isPoints || o.isLineSegments || rings.has(o))); hid.forEach((o) => (o.visible = false));
-      const bgr = scene.backgroundRotation.clone(); zone.cube.update(renderer, scene); hid.forEach((o) => (o.visible = true));
-      zone.bg = scene.background; zone.bgRot = bgr; zone.bgI = scene.backgroundIntensity;
-      scene.background = zone.cube.renderTarget.texture; scene.backgroundRotation.set(0, 0, 0); scene.backgroundIntensity = 1;
-      zone.vis = new Map(scene.children.map((o) => [o, o.visible]));
-      zone.keep = new Set([fh.root, xb, contact, sun.target, camera, focusSp]);
-      fh.enter();
-    } else {
-      fh.leave();
-      zone.keep = null; scene.children.forEach((o) => { if (!o.isLight && zone.vis?.has(o)) o.visible = zone.vis.get(o); }); zone.vis = null;
-      rain.visible = false; petals.visible = false; // 下一帧按天气自己再开
-      if (zone.bg) scene.background = zone.bg; if (zone.bgRot) scene.backgroundRotation.copy(zone.bgRot); scene.backgroundIntensity = zone.bgI;
+  function restoreHidden() { for (const [o, v] of zone.vis) o.visible = v; zone.vis.clear(); zone.hide = []; zone.keep = null; }
+  function hideList(list) { zone.hide = list; list.forEach((o) => { if (!zone.vis.has(o)) zone.vis.set(o, o.visible); o.visible = false; }); }
+  function stepMovers() {
+    const split = zone.id === "room" || zone.id === "garden";
+    for (const m of movers()) {
+      const hide = split && sideOf(m.getWorldPosition(_wp)) !== zone.id;
+      if (hide) { if (!zone.movHid.has(m)) zone.movHid.set(m, m.visible); m.visible = false; }
+      else if (zone.movHid.has(m)) { m.visible = zone.movHid.get(m); zone.movHid.delete(m); }
     }
-    zone.id = to;
-    await zoneWait(120); zoneFade.classList.remove("on");
-    await zoneWait(350); zone.busy = false;
+  }
+  // 拍全景当背景：客厅从门外一点往花园拍，手办屋从屋子中间拍。拍之前把被藏起来的那一区暂时打开，人、牌子、门扇、飘浮图标藏起来
+  function capture(kind) {
+    let cam = zone.cubes[kind];
+    if (!cam) cam = zone.cubes[kind] = new THREE.CubeCamera(0.1, 80, new THREE.WebGLCubeRenderTarget(mobile ? 384 : 768, { type: THREE.HalfFloatType }));
+    if (kind === "figures") { const c = fh.center; cam.position.set(c.x, c.y + 1.3, c.z); } else cam.position.set(0, 1.35, -D - 0.75);
+    const back = [...zone.vis.keys()].filter((o) => zone.vis.get(o)); back.forEach((o) => (o.visible = true));
+    const rings = new Set(markers.map((m) => m.userData.ring).filter(Boolean));
+    const tmp = [xb, contact, ...movers(), ...doors.map((d) => d.leaf), ...scene.children.filter((o) => o.isSprite || o.isPoints || o.isLineSegments || rings.has(o))];
+    if (kind === "figures") tmp.push(fh.root);
+    const was = tmp.map((o) => o.visible); tmp.forEach((o) => (o.visible = false));
+    const bg = scene.background, br = scene.backgroundRotation.clone(), bi = scene.backgroundIntensity;
+    if (zone.sky) { scene.background = zone.sky; scene.backgroundRotation.copy(SKYROT); scene.backgroundIntensity = cur.bgI ?? 1; }
+    cam.update(renderer, scene);
+    scene.background = bg; scene.backgroundRotation.copy(br); scene.backgroundIntensity = bi;
+    tmp.forEach((o, i) => (o.visible = was[i])); back.forEach((o) => (o.visible = false));
+    return cam.renderTarget.texture;
+  }
+  function useBg(tex) {
+    zone.cubeBg = tex || null;
+    if (tex) { scene.background = tex; scene.backgroundRotation.set(0, 0, 0); }
+    else { if (zone.sky) scene.background = zone.sky; scene.backgroundRotation.copy(SKYROT); }
+  }
+  // 瞬移（进出本殿）：人放到新位置，镜头直接跟过去，不从地图上飞过去
+  function teleport(x, z, yaw) {
+    const P = char; P.act = null; P.pending = null; P.path = []; P.drive = null; P.air = null; P.vy = 0; P.dragging = false;
+    const g = terrainY(x, z); xb.position.set(x, g, z); P.y = g; P.sup = g; P.yaw = yaw; xb.rotation.y = yaw;
+    view.focus.set(x, 0.5 + g * 0.5, z); view.yaw = view.yawT = yaw + Math.PI; view.vYaw = 0; view.eff = view.dist; camHit = Infinity;
+  }
+  function stepZone(capKeyNow) {
+    if (zone.busy) return;
+    if (playerZe) { if (zone.id !== "all") switchZone("all", true); return; }
+    const p = xb.position;
+    if (zone.id === null || zone.id === "all") { switchZone(sideOf(p), true); return; }
+    if (zone.id === "room" && p.z < -D - 0.55) { switchZone("garden"); return; }
+    if (zone.id === "garden") {
+      if (p.z > -D + 0.35) { switchZone("room"); return; }
+      if (fh.distTo(p) < 1.15) { switchZone("figures"); return; }
+      if (shrine.atDoorIn(p)) { switchZone("shrine"); return; }
+    }
+    if (zone.id === "shrine" && sIn.atDoor(p)) { switchZone("garden"); return; }
+    if (zone.id === "figures" && fh.distTo(p) > 1.55) { switchZone("garden"); return; }
+    // 客厅窗外的全景：刚进来时花园模型可能还没加载完，6 秒后补拍两次；之后天气/天色变了或每 3 分钟重拍一次
+    if (zone.id === "room" && (zone.capKey !== capKeyNow || clock - zone.capAt > (zone.caps < 3 ? 6 : 180))) {
+      useBg(capture("room")); zone.capAt = clock; zone.caps++; zone.capKey = capKeyNow;
+    }
+  }
+  async function switchZone(to, instant) {
+    zone.busy = true;
+    const from = zone.id;
+    if (!instant) { zoneFade.querySelector("span").textContent = { room: "客厅", garden: "花园", figures: "手办屋", shrine: "樱花神社 · 本殿" }[to] || ""; await zoneShow(true, to); }
+    if (from === "figures") fh.leave();
+    restoreHidden(); sIn.root.visible = to === "shrine";
+    if (to === "shrine") { const d = sIn.doorIn; teleport(d.x, d.z, d.yaw); sIn.loadTex(); }
+    if (from === "shrine" && to === "garden") { const d = shrine.doorOut; teleport(d.x, d.z, d.yaw); }
+    if (to === "figures") {
+      const tex = capture("figures");
+      scene.children.forEach((o) => { if (!o.isLight) zone.vis.set(o, o.visible); });
+      zone.keep = new Set([fh.root, xb, contact, sun.target, camera, focusSp]);
+      useBg(tex); fh.enter();
+    } else if (to === "shrine") {
+      scene.children.forEach((o) => { if (!o.isLight) zone.vis.set(o, o.visible); });
+      const rings = markers.map((m) => m.userData.ring).filter(Boolean);
+      zone.keep = new Set([sIn.root, xb, contact, sun.target, camera, focusSp, ...markers, ...rings]);
+      useBg(null);
+    } else if (to === "room") {
+      const L2 = classify(); useBg(capture("room")); zone.capAt = clock; zone.caps = 0; hideList(L2.garden);
+    } else if (to === "garden") {
+      const L2 = classify(); hideList(L2.room); useBg(null);
+    } else useBg(null);
+    rain.visible = false; petals.visible = false; // 下一帧按天气自己再开
+    zone.id = to; stepMovers();
+    if (!instant) await zoneShow(false);
+    zone.busy = false;
   }
   function update(dt, t, env) {
     const L = look(env); setSky(L.sky);
@@ -1332,7 +1419,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     cur.black = lerp(cur.black ?? L.black, L.black, e); cur.con = lerp(cur.con ?? L.con, L.con, e); cur.sat = lerp(cur.sat ?? L.sat, L.sat, e);
     cur.wb = (cur.wb || new THREE.Vector3(...L.wb)).lerp(_wb.set(...L.wb), e);
     grade.uniforms.uBlack.value = cur.black; grade.uniforms.uCon.value = cur.con; grade.uniforms.uSat.value = cur.sat; grade.uniforms.uWB.value.copy(cur.wb);
-    sun.intensity = cur.sunI; sun.color.copy(cur.sunC); scene.environmentIntensity = cur.env; scene.backgroundIntensity = cur.bgI; renderer.toneMappingExposure = cur.exp;
+    sun.intensity = cur.sunI; sun.color.copy(cur.sunC); scene.environmentIntensity = cur.env; scene.backgroundIntensity = zone.cubeBg ? 1 : cur.bgI; if (zone.id === "shrine") scene.environmentIntensity *= 0.5; renderer.toneMappingExposure = cur.exp;
     const flick = 1 + Math.sin(t * 7.3) * 0.015 + Math.sin(t * 3.1) * 0.02;
     chand.intensity = cur.chI * flick; chGlow.material.opacity = Math.min(1, cur.chI / 4) * 0.06;
     chMats.forEach((m) => { m.emissiveIntensity = cur.chI * 0.16 * flick; });
@@ -1348,8 +1435,8 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     setSunDir(cur.elev, env.hour);
     const genv = { night: env.weather === "night", dusk: L.sky === "dusk", rain: env.weather === "rainy", snow: env.weather === "snowy" };
     fireplace.update(dt, t, genv.night, camera); wishTree.update(dt, t); shrine.update(dt, t, genv);
-    if (zone.id === "main") { garden.update(dt, t, genv); ent.update(dt, t, genv); extras.update(dt, t, genv, xb.position); }
-    fh.update(dt, t, genv, xb.position); stepZone();
+    if (zone.id !== "figures") { garden.update(dt, t, genv); ent.update(dt, t, genv); }
+    extras.update(dt, t, genv, xb.position); fh.update(dt, t, genv, xb.position); sIn.update(dt, t, zone.id === "shrine"); stepZone(L.sky + "|" + env.weather);
     stepFuro(dt, t);
     rain.position.set(view.focus.z < garden.Z0 ? view.focus.x : 0, 0, view.focus.z < garden.Z0 ? view.focus.z + D + 1.9 : 0);
     stepMarkers(dt, t); stepFocus(dt, t);
@@ -1365,7 +1452,10 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     stepChar(dt, t);
     stepCamera(dt);
     if (window.XBCam) { const c = window.XBCam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); } // 调试截图用：固定镜头
-    if (zone.keep) for (const o of scene.children) if (!zone.keep.has(o) && !o.isLight) o.visible = false; // 别的区的东西（有些每帧会被别处重新打开）
+    // 别的区的东西每帧都再藏一次（有些物体别处每帧会重新打开）
+    if (zone.keep) for (const o of scene.children) if (!zone.keep.has(o) && !o.isLight) o.visible = false;
+    for (const o of zone.hide) o.visible = false;
+    stepMovers();
     composer.render();
   }
 
@@ -1383,7 +1473,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
       face: k < 0 ? Math.PI / 2 : -Math.PI / 2, pick: [], clip: "sit", dur: Infinity, lines: ["沙发好软～", "坐一会儿。", "陷进去啦。"],
       hold: () => ({ x: k * 1.4, y: 0.135, z: -2.15, yaw: k < 0 ? Math.PI / 2 : -Math.PI / 2 }) }))
   ];
-  const ALL = [zeSpot, furoSpot, ...shrine.spots, ...houseSpots, ...wishTree.spots, ...extras.spots, ...fh.spots, ...garden.spots, ...ent.spots], SPOTS = {}; ALL.forEach((s) => { SPOTS[s.id] = s; });
+  const ALL = [zeSpot, furoSpot, ...shrine.spots, ...houseSpots, ...wishTree.spots, ...extras.spots, ...fh.spots, ...garden.spots, ...ent.spots, ...sIn.spots], SPOTS = {}; ALL.forEach((s) => { SPOTS[s.id] = s; });
   // 情景键上显示的动词（走到旁边时右下角那颗按钮变成这个）
   const VERB = { fountain: "许愿", pond: "钓鱼", swing: "荡秋千", mushroom: "蹦蘑菇", bench: "坐下", arch: "闻闻玫瑰", letter: "读情书", albums: "看照片", videos: "看回忆",
     comic: "看漫画", stories: "听故事", "milk-tea": "买奶茶", messages: "说悄悄话", "star-post": "寄星星信", gramophone: "放音乐", figures: "进手办屋", "ze-npc": "找泽泽", "wish-tree": "读愿望", "pet-cat": "摸摸猫", "pet-bunny": "摸摸兔", "pet-husky": "摸摸狗" };
@@ -1400,7 +1490,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     for (const s0 of ALL) {
       if (s0.available?.() === false || !s0.verb || s0.id.startsWith("fig-") || s0.id.startsWith("wish-") && s0.id !== "wish-tree") continue; // fig-*：手办屋玻璃罩里的手办只能直接点，坐标是占位的 (0,0,0)
       const tx = s0.spot ? s0.spot.x : s0.at[0], tz = s0.spot ? s0.spot.z : s0.at[2];
-      if ((tz > -D - 0.1) !== inside) continue;
+      if ((tz > -D - 0.1) !== inside || !!s0.inner !== (zone.id === "shrine")) continue;
       const lim = s0.near || (s0.spot ? 1.3 : 1.7), d = Math.hypot(tx - p.x, tz - p.z);
       if (d < lim && d < bd) { bd = d; best = s0; }
     }
@@ -1474,7 +1564,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   function stepMarkers(dt, t) {
     const big = mobile ? 1.35 : 1, xp = xb.position, inside = xp.z > -D - 0.1;
     _near.length = 0;
-    markers.forEach((m) => { const u = m.userData; if (SPOTS[u.id].available?.() === false) return; const dx = m.position.x - xp.x, dz = m.position.z - xp.z, dd = Math.hypot(dx, dz); u.dd = dd; if ((m.position.z > -D) === inside && dd < (u.far > 11 ? 8 : 6)) _near.push(m); });
+    markers.forEach((m) => { const u = m.userData; if (SPOTS[u.id].available?.() === false || !!SPOTS[u.id].inner !== (zone.id === "shrine")) return; const dx = m.position.x - xp.x, dz = m.position.z - xp.z, dd = Math.hypot(dx, dz); u.dd = dd; if ((m.position.z > -D) === inside && dd < (u.far > 11 ? 8 : 6)) _near.push(m); });
     _near.sort((a, b) => a.userData.dd - b.userData.dd); const show = new Set(_near.slice(0, 5));
     markers.forEach((m, i) => {
       const u = m.userData, d = camera.position.distanceTo(m.position), busy = char.act?.s.id === u.id || char.pending?.id === u.id;

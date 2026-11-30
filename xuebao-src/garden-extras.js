@@ -313,5 +313,5 @@ export function buildGardenExtras(THREE, scene, { heightAt, mobile, FC = { x: 0,
   const petOf = (kind) => pets.find((q) => q.kind === kind);
   function setFollow(kind, on) { const p = petOf(kind); if (!p) return false; p.follow = !!on; p.joy = 0.8; if (!on) { p.target = null; p.next = 0; } return true; }
   const isFollow = (kind) => !!petOf(kind)?.follow;
-  return { root, walk, update, spots, solid, poke, setFollow, isFollow };
+  return { root, walk, update, spots, solid, poke, setFollow, isFollow, movers: pets.map((p) => p.g) }; // movers：分区时按所在位置决定画不画
 }

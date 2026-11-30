@@ -302,6 +302,7 @@ function start() {
     char.act = { s: { id: "_enter", clip: "wave", dur: 3, face: Math.atan2(s.at[0] - p.x, s.at[2] - p.z) }, t: 0, from: p.clone() };
     if (!far) hall.peek(s);
     veil.querySelector(".wl-title").textContent = s.name; veil.querySelector(".wl-tip").textContent = `${s.icon} 雪宝带你去「${s.name}」…`;
+    const wp = window.XBWallpaper?.next(); if (wp) { veil.style.setProperty("--wp", `url("${wp}")`); veil.classList.add("has-wp"); } // 去分页面也随机一张壁纸
     setTimeout(() => veil.classList.add("on"), far ? 250 : 750);
     setTimeout(() => { location.href = s.href; }, far ? 1000 : 1500);
   }

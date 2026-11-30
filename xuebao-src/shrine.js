@@ -259,13 +259,19 @@ export function buildShrine(THREE, scene, { heightAt, mobile, x: SX, z: SZ, yaw 
     for (const k of [-1, 0, 1]) blockL(-1.75 + k * 0.5 * Math.cos(0.45), 1.0 - k * 0.5 * Math.sin(0.45), 0.24); // 绘马架
     // 后半圈石头外面挡住
     for (let i = 0; i <= 40; i++) { const a = Math.PI * (i / 40) + Math.PI; blockL(Math.cos(a) * 3.05, Math.sin(a) * 2.75 - 0.15, 0.35); }
+    map.stroke([W(0, -0.15), W(0, -0.8)], 0.2, 1); // 拜殿台阶正中留一条路：走上去就进本殿
   }
+  // 世界 → 本地（拜殿正前方是本地 -z 方向）
+  const toLocal = (x, z) => { const dx = x - SX, dz = z - SZ; return { lx: dx * cy - dz * sy, lz: dx * sy + dz * cy }; };
+  const atDoorIn = (p) => { const l = toLocal(p.x, p.z); return l.lz < -0.55 && l.lz > -1.3 && Math.abs(l.lx) < 0.4; };
 
   // ---------- 互动点 ----------
   const at = (lx, ly, lz) => { const [x, z] = W(lx, lz); return [x, y0 + ly, z]; };
   const sp = (lx, lz) => { const [x, z] = W(lx, lz); return { x, z }; };
   const faceL = (fx, fz, tx, tz) => { const [ax, az] = W(fx, fz), [bx, bz] = W(tx, tz); return Math.atan2(bx - ax, bz - az); };
   const spots = [
+    { id: "shrine-enter", name: "本殿", icon: "⛩️", verb: "进本殿", at: at(0, 2.0, -0.7), spot: sp(0, -0.62), face: faceL(0, 0, 0, -1), pick: [], clip: "idle", dur: 0.5, near: 0.9,
+      lines: ["打扰了……（轻轻推开拉门）"] },
     { id: "shrine-bell", name: "樱花神社", icon: "⛩️", verb: "摇铃铛", at: at(0, 2.5, -1.1), spot: sp(0, 0.05), face: faceL(0, 0.05, 0, -1), pick: [hall], clip: "wow", dur: 2.8,
       lines: ["（拍拍手）希望我们一直在一起。", "铃铛叮铃铃～神明听见了吗？", "愿樱花每年都开。", "许的愿，不说出来才灵。"], start() { bellV += 4.2; burst = 1; } },
     { id: "shrine-ema", action: "wish-tree", name: "绘马架", icon: "🪵", verb: "看绘马", at: at(-1.75, 1.6, 1.0), spot: sp(-1.25, 1.55), face: faceL(-1.25, 1.55, -1.75, 1.0), pick: [], clip: "wave", dur: 2,
@@ -274,5 +280,6 @@ export function buildShrine(THREE, scene, { heightAt, mobile, x: SX, z: SZ, yaw 
       lines: ["水凉凉的！", "小黄鸭在游泳～", "洗干净手才能去拜拜。"], start() { splash = 1; } },
   ];
   const eriAt = { ...sp(1.72, -0.5), yaw: Math.atan2(...(() => { const [ax, az] = W(1.72, -0.5), [bx, bz] = W(0.4, 1.7); return [bx - ax, bz - az]; })()) };
-  return { root, update, walk, spots, eriAt, pad: { x: SX, z: SZ }, ringBell() { bellV += 4.2; burst = 1; } };
+  const doorOut = { ...sp(0, 0.3), yaw: faceL(0, 0.3, 0, 1) }; // 从本殿出来站的位置（面朝鸟居）
+  return { root, update, walk, spots, eriAt, toLocal, atDoorIn, doorOut, pad: { x: SX, z: SZ }, ringBell() { bellV += 4.2; burst = 1; } };
 }

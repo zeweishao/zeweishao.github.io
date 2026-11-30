@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.loli.net">
   <link rel="preconnect" href="https://gstatic.loli.net" crossorigin>
   <link rel="stylesheet" href="https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@400;600;700&amp;family=Ma+Shan+Zheng&amp;display=swap" media="print" onload="this.media='all'">
-  <link rel="modulepreload" href="xuebao-hall.js?v=20261130r">
-  <link rel="stylesheet" href="xuebao.css?v=20261130r">
+  <link rel="modulepreload" href="xuebao-hall.js?v=20261201d">
+  <link rel="stylesheet" href="xuebao.css?v=20261201d">
 </head>
 <body>
   <!-- 进小世界的加载页：拱门里的雪宝 + 真实加载进度；3D 准备好后淡出（WebGL 不可用时直接撤掉） -->
@@ -28,6 +28,16 @@
     </div>
   </div>
   <script>(function(){try{var c=document.createElement("canvas");if(!c.getContext("webgl2"))document.getElementById("worldLoad").remove();}catch(e){var w=document.getElementById("worldLoad");w&&w.remove();}})();</script>
+  <!-- 壁纸（Seedream 5.5 画的 xuebao-assets/wp-*、ld-*）：进小世界的加载页、换场景时随机放一张，每次都不一样 -->
+  <script>(function(){
+    var W={room:["wp-room"],garden:["wp-garden","wp-fish","wp-rain"],figures:["wp-figures"],shrine:["wp-shrine","ld-torii"],any:["wp-room","wp-garden","wp-figures","wp-shrine","wp-fish","wp-rain","wp-snow","wp-cloud","ld-travel","ld-moon","ld-torii","ld-festival","ld-autumn","ld-stars","ld-picnic"]};
+    var last="",url=function(n){return "xuebao-assets/"+n+".webp?v=1";};
+    function pick(scene){var pool=(scene&&W[scene]&&Math.random()<0.4)?W[scene]:W.any,n;do{n=pool[Math.floor(Math.random()*pool.length)];}while(n===last&&pool.length>1);last=n;return url(n);}
+    var next=pick(),pre=new Image();pre.src=next;
+    window.XBWallpaper={pick:pick,next:function(scene){var u=scene&&Math.random()<0.4?pick(scene):next;next=pick();var im=new Image();im.src=next;return u;}};
+    var w=document.getElementById("worldLoad");if(!w)return;var u=pick(),im=new Image();
+    im.onload=function(){w.style.setProperty("--wp","url(\""+u+"\")");w.classList.add("has-wp");};im.src=u;
+  })();</script>
   <header class="xb-top">
     <a class="xb-home" href="index.html" aria-label="回到小世界首页">
       <img src="assets/journal/logo-seal.webp" alt="" width="34" height="34">
@@ -135,11 +145,11 @@
   </div>
   <div class="xb-open" id="openLayer" hidden></div>
 
-  <script src="xuebao-chars.js?v=20261130r"></script>
-  <script src="xuebao-data.js?v=20261130r"></script>
+  <script src="xuebao-chars.js?v=20261201d"></script>
+  <script src="xuebao-data.js?v=20261201d"></script>
   <script src="xuebao-art.js?v=20261121a"></script>
   <script src="xuebao-places.js?v=20261122a"></script>
-  <script src="xuebao.js?v=20261130r"></script>
-  <script type="module" src="xuebao-hall.js?v=20261130r"></script>
+  <script src="xuebao.js?v=20261201d"></script>
+  <script type="module" src="xuebao-hall.js?v=20261201d"></script>
 </body>
 </html>

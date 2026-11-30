@@ -31,7 +31,9 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
   const shrineE = (x, z) => Math.sqrt(((x - SHRINE.x) / SHRINE.rx) ** 2 + ((z - SHRINE.z) / SHRINE.rz) ** 2);
   const pondE = (x, z) => Math.sqrt(((x - POND.x) / POND.rx) ** 2 + ((z - POND.z) / POND.rz) ** 2);
   const noise = (x, z) => Math.sin(x * 0.7 + 1.3) * Math.cos(z * 0.55 - 0.4) * 0.5 + Math.sin(x * 1.9 + z * 1.3) * 0.18;
+  const flats = []; // 别处要平地的地方（例如神社本殿内部，在花园外面）：直接返回固定高度
   function heightAt(x, z) {
+    for (const f of flats) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) return f.y;
     const e = lawnE(x, z);
     const slope = Math.max(0, Math.abs(x) - 3.0) * THREE.MathUtils.smoothstep(z, -7.5, -5.2) * 0.26;
     // 保持屋内和门口齐平，山坡从侧墙外缓缓升起。
@@ -610,5 +612,5 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
     butterflies.forEach((b) => { b.g.visible = !env.night && !env.rain && !env.snow; if (!b.g.visible) return; b.ph += dt * 0.5; const x = b.cx + Math.cos(b.ph) * b.r, z = b.cz + Math.sin(b.ph * 1.3) * b.r * 0.7; b.g.position.set(x, 0.45 + Math.sin(b.ph * 3) * 0.15, z); b.g.rotation.y = b.ph; const f = Math.sin(t * 18 + b.ph) * 1.1; b.L.rotation.z = f; b.Rr.rotation.z = -f; });
   }
 
-  return { root, walk, spots, update, heightAt, rainRipple: () => ripple(R(-0.7, 0.7) * POND.rx, R(-0.6, 0.6) * POND.rz), SEAT, ground: root.getObjectByName("ground"), Z0, LAWN, SHRINE, setExtraWalk(f) { extraWalk = f; } };
+  return { flats, root, walk, spots, update, heightAt, rainRipple: () => ripple(R(-0.7, 0.7) * POND.rx, R(-0.6, 0.6) * POND.rz), SEAT, ground: root.getObjectByName("ground"), Z0, LAWN, SHRINE, setExtraWalk(f) { extraWalk = f; } };
 }
