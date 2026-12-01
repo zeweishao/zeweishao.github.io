@@ -750,7 +750,7 @@
     const todayKey = (t) => new Date(t).toLocaleDateString("en-US", { timeZone: "America/New_York" });
     const todayCatch = () => (S.fishLog || []).filter((l) => l.ok && todayKey(l.at) === todayKey(now()));
     const busy = () => fishUI.phase !== "idle";
-    el.innerHTML = `<div class="fhero"><img src="${A}fish-banner.webp?v=1" alt="" onerror="this.remove()"><div class="fhero-t"><b>睡莲钓鱼池</b><small>池子里据说住着会发光的锦鲤……</small></div><button class="fx" aria-label="收竿离开">×</button></div>
+    el.innerHTML = `<div class="fhero"><img src="${A}fish-banner.webp?v=1" alt="" onerror="this.remove()"><div class="fhero-t"><b>睡莲钓鱼池</b><small>池子里据说住着会发光的锦鲤……</small></div><button class="fx" aria-label="收竿离开">×</button><button class="fq" aria-label="怎么钓鱼">?</button></div>
       <div class="fchips"></div><div class="xb-tabs ftabs"><button data-ft="fish">${fic("rod", "🎣")}钓鱼</button><button data-ft="bag">${fic("bag", "🧺")}鱼篓</button><button data-ft="dex">${fic("dex", "📖")}图鉴</button></div><div class="fmain"></div>`;
     const main = el.querySelector(".fmain");
     const chips = () => { const f = F(); el.querySelector(".fchips").innerHTML = `<span>${fic("bait", "🪱")}鱼饵 <b>¥${f.bait}</b>/竿</span><span>${fic("rod", "🎣")}今天还能钓 <b>${f.left}</b>/${f.daily}</span><span>${fic("piggy", "🐷")}存钱罐 <b>${money(S.wallet.balance)}</b></span>`; };
@@ -763,7 +763,7 @@
     let holding = false;
     // 钓鱼时空格只用来收线，不让它触发跳跃（跳一下会把钓鱼动作打断）
     const MOVE = /^(Arrow(Up|Down|Left|Right)|Key[WASD]|ShiftLeft|ShiftRight)$/;
-    const onKey = (e) => { if (e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); holding = true; if (fishUI?.phase === "idle" && fishUI.view === "fish" && !e.repeat && !main.querySelector("#fCast, #fAgain")?.disabled) cast(); } else if (e.key === "Escape") quit(); else if (MOVE.test(e.code)) e.stopImmediatePropagation(); };
+    const onKey = (e) => { if (fishUI?.guide) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); fishUI.closeGuide(); } else if (e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); } return; } if (e.code === "Space") { e.preventDefault(); e.stopImmediatePropagation(); holding = true; if (fishUI?.phase === "idle" && fishUI.view === "fish" && !e.repeat && !main.querySelector("#fCast, #fAgain")?.disabled) cast(); } else if (e.key === "Escape") quit(); else if (MOVE.test(e.code)) e.stopImmediatePropagation(); };
     const onKeyUp = (e) => { if (e.code === "Space") { e.stopImmediatePropagation(); holding = false; } };
     addEventListener("keydown", onKey, true); addEventListener("keyup", onKeyUp, true);
     function show(v, arg) { if (busy() && v !== "fish") return; fishUI.view = v; chips(); setTabs(); main.scrollTop = 0; ({ fish: idle, bag, dex, detail })[v](arg); }
@@ -880,7 +880,36 @@
       main.querySelector("#fStop").onclick = close;
       main.querySelector("#fAgain").onclick = () => { idle(); cast(); };
     }
+    // ---- 玩法指引：第一次进钓鱼自动打开；之后点横幅左上角的“？”再看 ----
+    const GUIDE = [
+      { h: "抛一竿", p: "点<b>抛竿</b>，花 <b>¥5</b> 鱼饵把线甩进池子。每天最多钓 <b>20</b> 竿，鱼饵用雪雪存钱罐里的钱。", art: `<div class="gpond"><i class="pad"></i><i class="gline"></i><i class="gbob"></i></div>` },
+      { h: "等鱼咬钩", p: "浮标漂在水面上。看到它<b>往下一沉、冒出“！”</b>，就是鱼上钩了，会自动进入收线。", art: `<div class="gpond bite"><i class="pad"></i><i class="gline"></i><i class="gbob"></i><b>!</b></div>` },
+      { h: "按住收线", p: "左边竖条里有一格<b>发光的鱼影</b>在上下游。<b>按住</b>屏幕（电脑按住<b>空格</b>）浮标往上，<b>松手</b>往下沉。把浮标留在鱼影那格里，右边的收线圈就会涨。", art: `<div class="gbar"><div class="gzone"></div><div class="gptr"></div></div><div class="gring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50"/><circle class="arc" cx="60" cy="60" r="50"/></svg></div>` },
+      { h: "钓上来！", p: "收线圈<b>满了</b>就钓上来，鱼直接卖掉、钱进存钱罐，还会记进<b>鱼篓</b>和<b>图鉴</b>。圈<b>见底</b>或拖太久，鱼就跑了。越稀有的鱼，鱼影越小、游得越快。", art: `<div class="gcatch">🐟<i>+¥</i></div>` },
+    ];
+    function guide(first) {
+      if (!fishUI || el.querySelector(".fguide")) return;
+      const g = document.createElement("div"); g.className = "fguide"; el.append(g); fishUI.guide = true;
+      let k = 0;
+      const done = () => { try { localStorage.setItem("xb-fish-guide-v1", "1"); } catch (e) {} g.remove(); if (fishUI) fishUI.guide = false; };
+      const draw = () => {
+        const s0 = GUIDE[k], last = k === GUIDE.length - 1;
+        g.innerHTML = `<div class="gcard" role="dialog" aria-label="钓鱼怎么玩"><button class="gx" aria-label="关闭指引">×</button>
+          <small>${first ? "第一次钓鱼？先看看怎么玩" : "钓鱼怎么玩"} · ${k + 1}/${GUIDE.length}</small>
+          <div class="gart s${k}">${s0.art}</div><h3>${s0.h}</h3><p>${s0.p}</p>
+          <div class="gdots">${GUIDE.map((_, i) => `<i class="${i === k ? "on" : ""}"></i>`).join("")}</div>
+          <div class="frow"><button class="xb-btn ghost" data-g="prev" ${k ? "" : "disabled"}>上一步</button><button class="xb-btn" data-g="next">${last ? "开始钓鱼" : "下一步"}</button></div></div>`;
+        g.querySelector(".gx").onclick = done;
+        g.querySelector('[data-g="prev"]').onclick = () => { if (k) { k--; draw(); } };
+        g.querySelector('[data-g="next"]').onclick = () => { if (last) done(); else { k++; draw(); } };
+      };
+      draw();
+    }
+    fishUI.closeGuide = () => el.querySelector(".fguide .gx")?.click();
+    el.querySelector(".fq").onclick = () => { if (!busy()) guide(false); };
     show(tab);
+    let seen = false; try { seen = localStorage.getItem("xb-fish-guide-v1") === "1"; } catch (e) {}
+    if (!seen) guide(true);
   }
 
   function openFish(id, back) {
