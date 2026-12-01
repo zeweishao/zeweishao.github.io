@@ -205,7 +205,7 @@
     { id: "duckgod", tier: 4, name: "鸭神", price: 10, cm: [20, 30], c: ["#ffd84a", "#f39b2a"], note: "传说是绘梨衣的小黄鸭成了仙，头顶光环、背上长着小翅膀，会“嘎”地一声保佑你。" }
   ];
   const FISH_BAIT = 5, FISH_DAILY = 20;
-  const api = { DESTS, CHARS, WISH_CARDS, WISH_GIFTS, WISH_LUCK, WISH_SEED, WISH_COST: 5, FISH, FISH_TIERS, FISH_BAIT, FISH_DAILY, LINES, WEATHERS, weatherAt, TRIP_HOURS: 5, MAX_READY: 3, WEEK_CAP: 520, FRAG_TARGET: 99 };
+  const api = { DESTS, CHARS, WISH_CARDS, WISH_GIFTS, WISH_LUCK, WISH_SEED, WISH_COST: 5, FISH, FISH_TIERS, FISH_BAIT, FISH_DAILY, OUTFITS: ["miko", "xmas", "ice"], OUTFIT_START: ["miko"], OUTFIT_DROPS: ["ice"], LINES, WEATHERS, weatherAt, TRIP_HOURS: 5, MAX_READY: 3, WEEK_CAP: 520, FRAG_TARGET: 99 };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.XUEBAO_DATA = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1015,6 +1015,58 @@
     });
   }
 
+  // ---------- 衣柜：背包（点一下换上）+ 衣服图鉴（每套的设定图和小故事） ----------
+  // 衣服目录在 xuebao-src/eri-model.js 的 ERI_OUTFITS；只显示服务器上已获得的（S.outfits，默认只有樱落神乐），
+  // 所以新衣服可以先跟着代码上线，发放（管理员 giveOutfit）之后才出现。穿哪套也存在服务器上（S.outfit）。
+  // 套装自带头饰（圣诞帽）会盖住头顶的小鸭，换下这套小鸭自己回来。
+  const outfitSrc = (o) => `${A}${o.art}`;
+  const ownedOutfits = () => { const E = window.XBEri, have = S?.outfits?.length ? S.outfits : ["miko"]; return (E?.OUTFITS || []).filter((o) => have.includes(o.id) && E.SKINS[o.id]); };
+  function openWardrobe(tab = "bag") {
+    const E = window.XBEri, own = ownedOutfits();
+    if (!E || !own.length) { sheet(`<h2>衣柜</h2><p class="sub">小屋还在加载，等她站好再来换衣服吧～</p>`); return; }
+    const cur = E.skin;
+    const cell = (o, act) => `<button class="xb-cell wd${o.id === cur ? " on" : ""}" data-${act}="${o.id}">${o.id === cur ? '<span class="wd-on">穿着中</span>' : ""}<div class="thumb sq" style="background-image:url(${outfitSrc(o)})"></div><p>${esc(o.name)}</p></button>`;
+    sheet(`<h2>衣柜</h2><p class="sub">已收集 ${own.length} 套衣服</p>
+      <div class="xb-tabs"><button data-t="bag">背包</button><button data-t="dex">衣服图鉴</button></div>
+      <div data-g="bag"><p class="sub wd-tip">点一下就换上。</p><div class="xb-grid">${own.map((o) => cell(o, "wear")).join("")}</div></div>
+      <div data-g="dex"><p class="sub wd-tip">收集到的每一套衣服都在这里，点开看看它的样子。</p><div class="xb-grid">${own.map((o) => cell(o, "od")).join("")}</div></div>`, (el) => {
+      const show = (t) => { tab = t; el.querySelectorAll("[data-t]").forEach((b) => b.classList.toggle("on", b.dataset.t === t)); el.querySelectorAll("[data-g]").forEach((g) => (g.hidden = g.dataset.g !== t)); };
+      el.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", () => { show(b.dataset.t); }));
+      el.querySelectorAll("[data-wear]").forEach((b) => b.addEventListener("click", () => wearOutfit(b.dataset.wear, () => openWardrobe("bag"))));
+      el.querySelectorAll("[data-od]").forEach((b) => b.addEventListener("click", () => openOutfit(b.dataset.od, () => openWardrobe("dex"))));
+      show(tab);
+    });
+  }
+  // 穿哪套是存在服务器上的配置（S.outfit），换了以后哪台设备进来都是这一套；本机 localStorage 只是缓存，让 3D 场景一打开就先穿对
+  const eriSkinPreview = new URLSearchParams(location.search).get("eriSkin"); // ?eriSkin=xx 只临时预览，不跟服务器同步
+  let outfitSaving = null;
+  function wearOutfit(id, then) {
+    const E = window.XBEri, o = ownedOutfits().find((x) => x.id === id); if (!o) return;
+    if (E.skin !== id) {
+      E.setSkin(id); store.set("eriSkin", id); Sound.pop(); window.XBGame?.react?.(o.hat ? "戴上圣诞帽啦～小鸭在帽子里取暖！" : `换上${o.name}啦～`);
+      outfitSaving = id;
+      api({ action: "outfit", id }).then((d) => { if (outfitSaving === id) outfitSaving = null; S = d; render(); })
+        .catch((e) => { if (outfitSaving === id) outfitSaving = null; syncOutfit(); window.XBGame?.react?.(`衣服没存上：${e.message}`); });
+    }
+    then?.();
+  }
+  function syncOutfit() {
+    const E = window.XBEri; if (!E || !S?.outfit || S.offline || outfitSaving || eriSkinPreview) return;
+    if (E.skin !== S.outfit && E.SKINS[S.outfit]) { E.setSkin(S.outfit); store.set("eriSkin", S.outfit); }
+  }
+  function openOutfit(id, back) {
+    const E = window.XBEri, o = ownedOutfits().find((x) => x.id === id); if (!o) return;
+    const wearing = E.skin === id;
+    sheet(`<h2>${esc(o.name)}</h2><p class="sub">${wearing ? "穿着中" : "在背包里"}</p>
+      <div class="wd-hero"><img src="${outfitSrc(o)}" alt="${esc(o.name)}"></div>
+      <p class="xb-wish-card">${esc(o.desc)}</p>
+      <div class="xb-row"><button class="xb-btn" id="wdWear"${wearing ? " disabled" : ""}>${wearing ? "已经穿上了" : "穿上"}</button><button class="xb-btn ghost" id="wdBack">返回衣柜</button></div>`, (el) => {
+      el.querySelector("#wdBack").onclick = () => back();
+      el.querySelector("#wdWear").onclick = () => wearOutfit(id, () => openOutfit(id, back));
+    });
+  }
+  $("wardrobeBtn")?.addEventListener("click", () => openWardrobe("bag"));
+
   const heroCache = {};
   async function heroInfo(id) { // 手办团：figures-data/heroes/<id>.json（职业、阵营、一句台词、人物简介、声优）
     const hid = /^fig-(\d+)$/.exec(id)?.[1]; if (!hid) return null;
@@ -1164,6 +1216,8 @@
       <div class="xb-sec"><h3>扣减余额（兑换掉的钱）</h3><div class="xb-row"><input class="xb-input" id="amt" type="number" min="0" step="0.01" placeholder="金额" style="max-width:110px"><input class="xb-input" id="amtNote" placeholder="备注，例如：兑换了一顿火锅"><button class="xb-btn" id="doDeduct">扣减</button></div></div>
       <div class="xb-sec"><h3>奶茶券</h3>${unused.length ? `<ul class="xb-list">${unused.map((c) => `<li><span>${esc(c.title)} · ${md(c.at)}</span><button class="xb-link" data-use="${c.id}">已兑现</button></li>`).join("")}</ul>` : `<p class="sub">没有待兑现的券。</p>`}${usedRecent.length ? `<p class="sub" style="margin-top:8px">点错了？最近兑现的券可以撤销：</p><ul class="xb-list">${usedRecent.map((c) => `<li><span>${esc(c.title)} · ${md(c.at)}（${md(c.usedAt || c.at)} 已兑现）</span><button class="xb-link" data-unuse="${c.id}">撤销兑现</button></li>`).join("")}</ul>` : ""}</div>
       <div class="xb-sec"><h3>皮肤</h3>${S.frag.pendingSkins ? `<button class="xb-btn" id="doSkin">兑现一个皮肤</button>` : `<p class="sub">还没有集齐的皮肤。</p>`}</div>
+      <div class="xb-sec"><h3>衣柜：发放新衣服</h3><p class="sub">做好的衣服先跟着代码上线，发放之后才会出现在她的衣柜里。</p>${(() => { const L = (D.OUTFITS || []).filter((id) => !(D.OUTFIT_START || []).includes(id)), have = S.outfits || [], nm = (id) => window.XBEri?.OUTFITS.find((o) => o.id === id)?.name || id;
+        return L.length ? `<ul class="xb-list">${L.map((id) => `<li><span>${esc(nm(id))} · ${have.includes(id) ? "已发放" : "未发放"}</span><button class="xb-link" data-outfit="${id}" data-op="${have.includes(id) ? "takeOutfit" : "giveOutfit"}">${have.includes(id) ? "收回" : "发放"}</button></li>`).join("")}</ul>` : '<p class="sub">还没有可以发放的新衣服。</p>'; })()}</div>
       <div class="xb-sec"><h3>定向投递：下一次回家一定带回</h3><input class="xb-input" id="qTitle" placeholder="标题，例如：生日快乐" style="width:100%"><textarea class="xb-input" id="qText" placeholder="想让雪宝带给她的话" style="margin-top:6px"></textarea><div class="xb-row"><button class="xb-btn" id="doQueue">放进背包</button></div></div>
       <p class="xb-err" id="err"></p><p class="xb-row"><button class="xb-link" id="logout">退出记账</button></p>`, (el) => {
       const run = async (body) => {
@@ -1174,6 +1228,7 @@
       el.querySelectorAll("[data-use]").forEach((b) => b.addEventListener("click", () => run({ op: "useCoupon", id: b.dataset.use })));
       el.querySelectorAll("[data-unuse]").forEach((b) => b.addEventListener("click", () => run({ op: "unuseCoupon", id: b.dataset.unuse })));
       el.querySelector("#doSkin")?.addEventListener("click", () => run({ op: "redeemSkin" }));
+      el.querySelectorAll("[data-outfit]").forEach((b) => b.addEventListener("click", () => run({ op: b.dataset.op, id: b.dataset.outfit })));
       el.querySelector("#doQueue").addEventListener("click", () => run({ op: "queue", title: el.querySelector("#qTitle").value, text: el.querySelector("#qText").value }));
       el.querySelector("#logout").addEventListener("click", () => { sessionStorage.removeItem("xuebao:pw"); closeSheet(); });
     });
@@ -1345,7 +1400,7 @@
     const list = S.emas || [], k = list.map((e) => e.id).join("|");
     if (!force && k === emaKey) return; emaKey = k; r.setEmas(list, EMA_KINDS);
   }
-  setInterval(() => { syncTree(false); syncCoins(false); syncEmas(false); }, 1500);
+  setInterval(() => { syncTree(false); syncCoins(false); syncEmas(false); syncOutfit(); }, 1500);
 
   // ---------- 剧情对话（Galgame 那样：立绘 + 名字牌 + 一个字一个字打出来的台词 + 选项） ----------
   // node：{ who, text（可以是函数）, next | choices: [{ t, go | act | end }] }；act 会关掉对话再做动作
@@ -1479,7 +1534,7 @@
       const GB = window.XBGiftBox; GB.busy = true; window.XBMuted = () => Sound.muted;
       GB.open({
         layer, claim: () => api({ action: "claim", role: "雪" }),
-        tierOf: (r) => Math.max(...(r.gifts || []).map((g) => DEST[g.dest]?.tier || 1)),
+        tierOf: (r) => (r.gifts || []).some((g) => g.outfit) ? 3 : Math.max(...(r.gifts || []).map((g) => DEST[g.dest]?.tier || 1)), // 有衣服就按最稀有的光效拆
         onDone: (r) => { GB.busy = false; S = r; layer.className = "xb-open"; layer.innerHTML = ""; showGift(r.gifts, 0); },
         onError: (e) => { GB.busy = false; layer.className = "xb-open"; layer.innerHTML = ""; layer.hidden = true; opening = false; S = e.data?.phase ? e.data : S; render(); say(e.message || "礼物没拆开，过一会儿再试试。"); }
       });
@@ -1544,11 +1599,51 @@
     chips.push(["pop", `<img src="${svSrc(d.id)}" alt="">${esc(d.gift)}`]);
     if (c) chips.push(["sparkle", `${chSrc(c.id) ? `<img src="${chSrc(c.id)}" alt="">` : ""}偶遇旅伴 · ${esc(c.name)}`, true]);
     if (g.special) chips.push(["fanfare", `<img src="${A}ic-gift.webp" alt="">特别的礼物：${esc(g.special.title)}`, true]);
+    if (g.outfit) chips.push(["sparkle", `<img src="${A}ic-wardrobe.webp" alt="">还有一份……不太一样的礼物？`, true]);
     chips.forEach(([snd, html, sp], k) => setTimeout(() => {
       const e = document.createElement("span"); e.className = "xb-reward" + (sp ? " special" : ""); e.innerHTML = html; rw.append(e); Sound[snd]?.();
       const n = e.querySelector("[data-count]"); if (n) countUp(n, Number(n.dataset.count));
     }, 700 + k * 420));
-    layer.querySelector("#nextG").addEventListener("click", () => { if (i + 1 < gifts.length) showGift(gifts, i + 1); else summary(gifts); });
+    layer.querySelector("#nextG").addEventListener("click", () => { const go = () => (i + 1 < gifts.length ? showGift(gifts, i + 1) : summary(gifts)); g.outfit ? outfitReveal(g.outfit, go) : go(); });
+  }
+  // ---------- 稀有衣服开场：领礼物时掉出衣服（服务器 OUTFIT_DROPS），泽泽送的 ----------
+  // 夜色压下来 → 冰蓝光柱里落雪、浮着一个发光的礼盒 → 点它：抖三下越来越亮 → 白光炸开、雪花四散 → 翻出衣服卡（全息流光边框）+ 泽泽的话 → 马上换上 / 收进衣柜
+  const OUTFIT_FALLBACK = { ice: { name: "雪见霜纱", art: "outfit-ice.webp" }, xmas: { name: "圣夜铃音", art: "outfit-xmas.webp?v=2" } };
+  const outfitInfo = (id) => window.XBEri?.OUTFITS?.find((o) => o.id === id) || OUTFIT_FALLBACK[id] || { name: "新衣服", art: "outfit-miko.webp" };
+  const OUTFIT_NOTES = { ice: "冬天到啦，这是我送你的第一套衣服。愿你每一个下雪天，都被暖暖地抱着。" };
+  function outfitReveal(drop, then) {
+    const o = outfitInfo(drop.id), note = OUTFIT_NOTES[drop.id] || "送你的新衣服，穿上给我看看～";
+    const flakes = Array.from({ length: 36 }, (_, k) => `<i style="left:${(k * 37) % 100}%;animation-delay:${(-k * 0.37).toFixed(2)}s;animation-duration:${(5 + (k % 5)).toFixed(1)}s;transform:scale(${(0.5 + (k % 4) * 0.25).toFixed(2)})">❄</i>`).join("");
+    layer.className = "xb-open xb-orev";
+    layer.innerHTML = `<div class="or-sky"></div><div class="or-snow">${flakes}</div><div class="or-pillar"></div><div class="or-rays"></div><div class="or-flash"></div><div class="or-burst"></div>
+      <p class="or-hint">好像……还有一份不一样的礼物</p>
+      <button class="or-box" type="button" aria-label="打开这份礼物"><span class="or-ring"></span><img src="${A}ic-gift.webp" alt=""><small>点开它</small></button>
+      <div class="or-card" hidden>
+        <div class="or-tag">✦ 稀有 · 衣服 ✦</div>
+        <div class="or-frame"><img src="${A}${o.art}" alt="${esc(o.name)}"><span class="or-shine"></span></div>
+        <h2>${esc(o.name)}</h2>
+        <p class="or-from">${drop.firstOutfit ? "泽泽送你的第一套衣服" : "泽泽送你的衣服"}</p>
+        <p class="or-note">${esc(note)}<br><span>—— 泽泽</span></p>
+        <div class="xb-open-actions"><button class="xb-btn" id="orWear">马上换上</button><button class="xb-btn ghost" id="orKeep">先收进衣柜</button></div>
+      </div>`;
+    Sound.chime();
+    const box = layer.querySelector(".or-box"), card = layer.querySelector(".or-card"), hint = layer.querySelector(".or-hint");
+    let opened = false;
+    const open = async () => {
+      if (opened) return; opened = true; clearTimeout(autoT); box.disabled = true;
+      hint.textContent = "……";
+      for (let k = 1; k <= 3; k++) { box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake"); box.style.setProperty("--g", k); Sound.boop(); await sleep(520); }
+      layer.classList.add("burst"); Sound.open();
+      const b = layer.querySelector(".or-burst");
+      b.innerHTML = Array.from({ length: 28 }, (_, k) => { const a = (k / 28) * Math.PI * 2, r = 140 + (k % 3) * 60; return `<i style="--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;animation-delay:${(k % 4) * 0.03}s">❄</i>`; }).join("");
+      await sleep(650);
+      box.hidden = true; hint.hidden = true; card.hidden = false; layer.classList.add("shown");
+      Sound.fanfare(); setTimeout(() => Sound.sparkle(), 900);
+    };
+    box.addEventListener("click", open);
+    const autoT = setTimeout(open, 9000); // 不点也会自己打开
+    layer.querySelector("#orWear").addEventListener("click", () => { wearOutfit(drop.id); Sound.chime(); layer.classList.remove("xb-orev", "burst", "shown"); then(); });
+    layer.querySelector("#orKeep").addEventListener("click", () => { Sound.pop(); layer.classList.remove("xb-orev", "burst", "shown"); then(); });
   }
   function countUp(el, to) {
     const t0 = performance.now(), d = 900;
@@ -1567,6 +1662,7 @@
           <li><span>皮肤碎片</span>${frag ? `<span class="plus">+${frag}</span>` : `<span>这次没捡到</span>`}</li>
           ${tea ? `<li><span>奶茶券</span><span class="plus">+${tea}</span></li>` : ""}
           <li><span>明信片</span><span>${gifts.length} 张</span></li>
+          ${gifts.filter((g) => g.outfit).map((g) => `<li><span>衣服</span><span class="plus">${esc(outfitInfo(g.outfit.id).name)}</span></li>`).join("")}
         </ul>
         <div class="xb-meta" style="margin-top:10px"><span>存钱罐里现在有</span><span>${money(S.wallet.balance)}</span></div>
         <div class="xb-meta" style="margin-top:8px"><span>碎片 ${S.frag.given} / ${S.frag.target}</span><span>${skin ? "集齐一个皮肤！" : `还差 ${S.frag.target - S.frag.given} 个`}</span></div>${bar(S.frag.given, S.frag.target, "shard")}

@@ -152,6 +152,9 @@ const freshState = (now) => ({
   fishLog: [],
   pets: {}
 });
+// 衣柜：OUTFITS 是代码里已经做好的衣服，OUTFIT_START 是一开始就有的；其余要“获得”（管理员发放，以后可以接到礼物、许愿里）才会出现在衣柜里。
+// 这样新衣服可以先跟着代码上线，没发放之前谁也看不到。
+const ownedOutfits = (s) => { const ok = DATA.OUTFITS || []; return [...new Set([...(DATA.OUTFIT_START || ["miko"]), ...(s.outfitsOwned || [])])].filter((id) => ok.includes(id)); };
 const nyDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 // 鱼票签名：密钥优先用 XUEBAO_FISH_SECRET，没有就借记账口令/Blob 令牌（只在服务器上，前端看不到）；本地开发用固定值
 const fishKey = () => process.env.XUEBAO_FISH_SECRET || process.env.XUEBAO_PASSWORD || process.env.BLOB_READ_WRITE_TOKEN || "xuebao-local-fish";
@@ -292,6 +295,8 @@ const view = (s, now, extra = {}) => {
     fishDex: s.fishDex || {},
     fishLog: (s.fishLog || []).slice(0, 60),
     pets: s.pets || {},
+    outfits: ownedOutfits(s),
+    outfit: ownedOutfits(s).includes(s.outfit) ? s.outfit : "miko",
     wishes: (s.wishes || []).map(wishOut),
     emas: (s.emas || []).slice(0, 120).map(emaOut),
     queued: s.queue.length,
@@ -444,6 +449,15 @@ async function handle(req, res) {
     sendJson(res, 400, { error: "未知操作。" }); return;
   }
 
+  // 主角穿哪套衣服（衣柜里换）：存在服务器上，换了以后在哪台设备进来都是这一套
+  if (body.action === "outfit") {
+    const id = String(body.id || "");
+    if (!ownedOutfits(s).includes(id)) { sendJson(res, 400, { error: "衣柜里没有这件衣服。" }); return; }
+    s.outfit = id; await store.save(s);
+    sendJson(res, 200, view(s, now));
+    return;
+  }
+
   if (body.action === "pet") {
     const kinds = ["cat", "bunny", "husky"];
     if (body.op !== "rename" || !kinds.includes(body.kind)) { sendJson(res, 400, { error: "未知操作。" }); return; }
@@ -465,6 +479,13 @@ async function handle(req, res) {
     const gifts = [];
     meetsSeen = new Set(Object.keys(s.meets || {}));
     for (let i = 0; i < n; i++) gifts.push(makeGift(s, now, first && i === 0, n - i));
+    // 衣服掉落：OUTFIT_DROPS 里还没给过的衣服，下一次领礼物时放进最后一份礼物里（每件只掉一次，泽泽送的）
+    const drop = (DATA.OUTFIT_DROPS || []).find((id) => (DATA.OUTFITS || []).includes(id) && !ownedOutfits(s).includes(id) && !(s.outfitDropped || []).includes(id));
+    if (drop) {
+      s.outfitsOwned = [...new Set([...(s.outfitsOwned || []), drop])];
+      s.outfitDropped = [...(s.outfitDropped || []), drop];
+      gifts[gifts.length - 1].outfit = { id: drop, firstOutfit: s.outfitDropped.length === 1 };
+    }
     s.history = [...gifts.slice().reverse(), ...s.history].slice(0, 300);
     s.anchor = n >= MAX ? now : s.anchor + n * TRIP;
     s.lastClaimAt = now;
@@ -514,6 +535,15 @@ async function handle(req, res) {
         break;
       }
       case "unqueue": s.queue = s.queue.filter((q) => q.id !== body.id); break;
+      // 发放 / 收回衣服：{ op: "giveOutfit" | "takeOutfit", id }
+      case "giveOutfit": case "takeOutfit": {
+        const id = String(body.id || "");
+        if (!(DATA.OUTFITS || []).includes(id) || (DATA.OUTFIT_START || []).includes(id)) { sendJson(res, 400, { error: "没有这件衣服，或者它本来就有。" }); return; }
+        const set = new Set(s.outfitsOwned || []);
+        if (body.op === "giveOutfit") set.add(id); else { set.delete(id); if (s.outfit === id) s.outfit = "miko"; }
+        s.outfitsOwned = [...set];
+        break;
+      }
       default: sendJson(res, 400, { error: "未知操作。" }); return;
     }
     await store.save(s);

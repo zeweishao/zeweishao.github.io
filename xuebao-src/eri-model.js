@@ -17,10 +17,20 @@
 export const ERI_DEFAULT = { hair: "long", top: "miko", bottom: "hakama", shoes: "geta", outer: "", headTop: "duck", hairPin: "sakura", handL: "", handR: "", back: "", waist: "", shoulder: "" };
 export const ERI_SLOTS = ["hair", "top", "bottom", "shoes", "outer"];
 export const ERI_SOCKETS = ["headTop", "hairPin", "handL", "handR", "back", "waist", "shoulder"];
+// 衣柜目录（衣柜背包、衣服图鉴都读这里）。file：精模换装贴图（xuebao-3d/ 下，同一套 UV）；hat：套装自带的头饰（ITEMS 的 id，会盖住头顶的小鸭）；
+// art：图鉴里的设定图（xuebao-assets/ 下）。衣柜只显示服务器上“已获得”的（S.outfits），新衣服可以先跟着代码上线、发放后才出现。设定图原件在 交付/雪宝游记/主角v2换装_v1/参考图/。
+export const ERI_OUTFITS = [
+  { id: "miko", name: "樱落神乐", art: "outfit-miko.webp", desc: "红白巫女服配樱花发簪，最初的样子。头顶坐着小黄鸭。" },
+  { id: "xmas", name: "圣夜铃音", file: "eri-skin-xmas.webp?v=20261201b", hat: "santaHat", art: "outfit-xmas.webp?v=2", desc: "奶白上衣绣金色雪花，酒红长袴上是圣诞树和花环，袖口挂着金铃，再戴一顶圣诞帽。小鸭先躲进帽子底下取暖。" },
+  { id: "ice", name: "雪见霜纱", file: "eri-skin-ice.webp?v=20261201b", art: "outfit-ice.webp", desc: "白色毛绒上衣配冰蓝渐变长袴，银色雪花发夹，像下了一整夜的雪。" },
+  // 以下还没做成贴图，只是设定图（交付/雪宝游记/主角v2换装_v1/参考图/）：姜饼甜梦、星光礼盒、雾月薰衣、樱雪初落、北境极光、平安星夜
+];
 
 export function buildEri(THREE) {
   const root = new THREE.Group(); root.name = "小绘梨衣";
   const body = new THREE.Group(); root.add(body);
+  const SKINS = Object.fromEntries(ERI_OUTFITS.filter((o) => o.id === "miko" || o.file).map((o) => [o.id, o])); // 能穿的衣服（见 setSkin）
+  let skinId = "miko";
   const mats = {};
   const M = (color, o = {}) => { const k = color + JSON.stringify(o); return mats[k] || (mats[k] = new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...o })); };
   const S = (d = 18) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
@@ -209,6 +219,23 @@ export function buildEri(THREE) {
       [-1, 1].forEach((k) => { const e = ctx.mk(g, new THREE.TorusGeometry(0.008, 0.0022, 4, 10, Math.PI), blk, k * 0.019, 0.1, 0.055); e.rotation.y = k * 0.35; }); // ^ ^
       [-1, 1].forEach((k) => ctx.mk(g, S(8), M("#ff9aa8", { roughness: 0.5 }), k * 0.03, 0.084, 0.05, 0.008, 0.005, 0.003)); // 小腮红
     } },
+    // ---------- 头顶：圣诞帽（圣诞装自带，软软地往一边耷拉，白绒边 + 白绒球） ----------
+    santaHat: { socket: "headTop", name: "圣诞帽", build(ctx, g0) {
+      const red = M("#c4232f", { roughness: 0.78 }), fur = M("#fbf7f0", { roughness: 0.95 });
+      const g = ctx.group(g0, 0, -0.088, -0.012); g.rotation.x = -0.14; g.scale.setScalar(0.94); // 锚点在头顶最高处：帽子往下扣到刘海上沿、稍微往后仰
+      // 沿一条往后、往右耷拉的曲线扫出一个渐细的帽身
+      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.005, 0.11, -0.02), new THREE.Vector3(0.05, 0.19, -0.05), new THREE.Vector3(0.13, 0.2, -0.07), new THREE.Vector3(0.17, 0.14, -0.06)]);
+      const seg = 36, rad = 14, pos = [], idx = [], fr = curve.computeFrenetFrames(seg, false);
+      for (let i = 0; i <= seg; i++) {
+        const t = i / seg, p = curve.getPointAt(t), r = 0.165 * Math.pow(1 - t, 1.15) + 0.012, N = fr.normals[i], B = fr.binormals[i];
+        for (let j = 0; j <= rad; j++) { const a = (j / rad) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); pos.push(p.x + r * (c * N.x + s * B.x), p.y + r * (c * N.y + s * B.y), p.z + r * (c * N.z + s * B.z)); }
+      }
+      for (let i = 0; i < seg; i++) for (let j = 0; j < rad; j++) { const a = i * (rad + 1) + j, b = a + rad + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+      const body = ctx.mk(g, geo, red, 0, 0.005, 0); body.material = body.material.clone(); body.material.side = THREE.DoubleSide;
+      const band = ctx.mk(g, new THREE.TorusGeometry(0.162, 0.036, 10, 28), fur, 0, 0.012, 0); band.rotation.x = Math.PI / 2; band.scale.set(1, 1, 1.15);
+      const tip = curve.getPointAt(1); ctx.mk(g, S(14), fur, tip.x, tip.y - 0.01, tip.z, 0.042, 0.042, 0.042);
+    } },
     // ---------- 发饰：樱花发簪 ----------
     sakura: { socket: "hairPin", name: "樱花发簪", build(ctx, g) {
       const pink = M("#ffc6d4", { roughness: 0.5 }), pinkD = M("#f28aa6", { roughness: 0.5 }), twig = M("#6b3a2a");
@@ -234,9 +261,10 @@ export function buildEri(THREE) {
   }
   function coveredSockets() { const s = new Set(); ERI_SLOTS.forEach((sl) => (ITEMS[worn[sl]]?.covers || []).forEach((c) => s.add(c))); return s; }
   function placeSockets() {
-    const cov = coveredSockets();
+    const cov = coveredSockets(), hat = ITEMS[SKINS?.[skinId]?.hat];
     ERI_SOCKETS.forEach((so) => {
       strip("@" + so);
+      if (hat && so === hat.socket) { const list = (built["@" + so] = []); const g = J(sockets[so], 0, 0, 0); list.push(g); hat.build(makeCtx(list), g); return; } // 套装的帽子盖住这个锚点
       const id = attached[so], it = ITEMS[id]; if (!it) return;
       const target = cov.has(so) ? it.fallback : so; if (!target || !sockets[target]) return;
       const list = (built["@" + so] = []);
@@ -304,11 +332,29 @@ export function buildEri(THREE) {
   let rig = null;
   const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
   const GLB_COVERS = new Set(["sakura"]); // 精模自带的饰品，不再重复挂程序化的
+  // 换装贴图：精模的网格和 UV 固定，每套衣服只是一张同布局的贴图（Tripo 贴图生成，UV 与原模完全一致）。
+  // 衣服目录 ERI_OUTFITS 在文件底部；有 file 的才能穿（"miko" 是精模自带的巫女服）。setSkin(id) 切换，skin 读当前。
+  // 套装自带的头饰（hat，ITEMS 里的 id）戴在头顶锚点上，把原来坐在那儿的东西（小鸭）盖住藏起来；换下这套，小鸭自己回来。
+  const glbMats = []; let skinBase = "";
+  const texCache = {};
+  function setSkin(id) {
+    const sk = SKINS[id]; if (!sk) return Promise.resolve(false);
+    skinId = id; placeSockets();
+    if (!glbMats.length) return Promise.resolve(true); // 精模还没加载好：加载完会按 skinId 换
+    const apply = (tex) => { if (skinId !== id) return; glbMats.forEach((m) => { m.map = tex || m.userData.map0; m.emissiveMap = m.map; m.needsUpdate = true; }); };
+    if (!sk.file) { apply(null); return Promise.resolve(true); }
+    const p = texCache[id] || (texCache[id] = new THREE.TextureLoader().loadAsync(skinBase + sk.file).then((t) => {
+      const t0 = glbMats[0].userData.map0; t.flipY = false; t.colorSpace = t0?.colorSpace ?? THREE.SRGBColorSpace; t.anisotropy = t0?.anisotropy ?? 1; t.wrapS = t0?.wrapS ?? t.wrapS; t.wrapT = t0?.wrapT ?? t.wrapT; return t;
+    }));
+    return p.then((t) => { apply(t); return true; }).catch((e) => { console.warn("[eri] 换装贴图加载失败：", id, e?.message || e); delete texCache[id]; return false; });
+  }
   function loadGlb(GLTFLoader, url) {
+    skinBase = url.replace(/[^/]*$/, "");
     return new GLTFLoader().loadAsync(url).then(({ scene: m }) => {
       const box = new THREE.Box3().setFromObject(m), k = 0.95 / box.getSize(new THREE.Vector3()).y;
       const wrap = new THREE.Group(); m.scale.setScalar(k); m.position.y = -box.min.y * k; wrap.add(m);
-      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material) { o.material.metalness = 0; o.material.roughness = 0.72; o.material.side = THREE.DoubleSide; /* 精模的衣服是单层面，双面渲染才不会在缝隙处看穿 */ if (o.material.map) { o.material.emissive = new THREE.Color("#ffffff"); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.12; } } } });
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material) { o.material.metalness = 0; o.material.roughness = 0.72; o.material.side = THREE.DoubleSide; /* 精模的衣服是单层面，双面渲染才不会在缝隙处看穿 */ if (o.material.map) { o.material.emissive = new THREE.Color("#ffffff"); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.12; o.material.userData.map0 = o.material.map; if (!glbMats.includes(o.material)) glbMats.push(o.material); } } } });
+      if (skinId !== "miko") setSkin(skinId);
       const bone = (n) => m.getObjectByName(n) || m.getObjectByName(n.replace(".", "")) || m.getObjectByName(n.replace(".", "_"));
       root.add(wrap); root.updateMatrixWorld(true);
       const rootQ = root.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -352,5 +398,5 @@ export function buildEri(THREE) {
   const attach0 = attach;
   function attachG(socket, id) { const ok = attach0(socket, id); if (rig) sockets.hairPin.visible = !GLB_COVERS.has(attached.hairPin); return ok; }
   function animateAll(...a) { animate(...a); retarget(); }
-  return { root, animate: animateAll, head, joints, sockets, ITEMS, wear, attach: attachG, dress, outfit, catalog, loadGlb, get hasGlb() { return !!rig; }, get rig() { return rig; } };
+  return { root, animate: animateAll, head, joints, sockets, ITEMS, wear, attach: attachG, dress, outfit, catalog, loadGlb, SKINS, OUTFITS: ERI_OUTFITS, setSkin, get skin() { return skinId; }, get hasGlb() { return !!rig; }, get rig() { return rig; } };
 }
