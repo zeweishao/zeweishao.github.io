@@ -442,8 +442,8 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     const prop = props[id](), shadow = makePropShadow(at);
     // 立体道具：朝向、阴影大小、放大倍数（手机上好点、看得清）
     const ROT = { radio: -0.16, cardbox: 0.52, mailbox: -0.35, piggy: 0.5, jar: 0.3, globe: 0.6, note: -0.25 };
-    const SH = { radio: [0.27, 0.14], cardbox: [0.22, 0.13], mailbox: [0.34, 0.24], piggy: [0.32, 0.26], jar: [0.17, 0.17], globe: [0.27, 0.27], note: [0.17, 0.11] };
-    const K = { radio: 1.2, cardbox: 1.2, mailbox: 1.18, piggy: 1.15, jar: 1.15, globe: 1.25, note: 1.2 }, k = K[id] || 1;
+    const SH = { radio: [0.27, 0.14], cardbox: [0.22, 0.13], mailbox: [0.34, 0.24], piggy: [0.32, 0.26], jar: [0.17, 0.17], globe: [0.22, 0.22], note: [0.17, 0.11] };
+    const K = { radio: 1.2, cardbox: 1.2, mailbox: 1.18, piggy: 1.15, jar: 1.15, globe: 0.95, note: 1.2 }, k = K[id] || 1;
     prop.scale.setScalar(k); SH[id] = SH[id].map((v) => v * k);
     prop.position.set(...at); prop.rotation.y = ROT[id] ?? 0;
     shadow.scale.set(SH[id][0], 1, SH[id][1]);

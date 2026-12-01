@@ -303,7 +303,7 @@ export function buildShrine(THREE, scene, { heightAt, mobile, x: SX, z: SZ, yaw 
       lines: ["（拍拍手）希望我们一直在一起。", "铃铛叮铃铃～神明听见了吗？", "愿樱花每年都开。", "许的愿，不说出来才灵。"], start() { bellV += 4.2; burst = 1; } },
     { id: "shrine-ema", action: "ema-rack", name: "绘马架", icon: "🪵", verb: "写绘马", at: at(-1.75, 1.6, 1.0), spot: sp(-1.25, 1.55), face: faceL(-1.25, 1.55, -1.75, 1.0), pick: emaPick, clip: "wave", dur: 2,
       lines: ["好多祈愿呀。", "写一块绘马吧。"] },
-    { id: "shrine-water", name: "洗手钵", icon: "🦆", verb: "洗洗手", at: at(CHO.x, 1.0, CHO.z), spot: sp(0.75, 2.15), face: faceL(0.75, 2.15, CHO.x, CHO.z), pick: [duck], clip: "wow", dur: 2.4,
+    { id: "shrine-water", noMarker: true, name: "洗手钵", icon: "🦆", verb: "洗洗手", at: at(CHO.x, 1.0, CHO.z), spot: sp(0.75, 2.15), face: faceL(0.75, 2.15, CHO.x, CHO.z), pick: [duck], clip: "wow", dur: 2.4,
       lines: ["水凉凉的！", "小黄鸭在游泳～", "洗干净手才能去拜拜。"], start() { splash = 1; } },
   ];
   const eriAt = { ...sp(1.72, -0.5), yaw: Math.atan2(...(() => { const [ax, az] = W(1.72, -0.5), [bx, bz] = W(0.4, 1.7); return [bx - ax, bz - az]; })()) };

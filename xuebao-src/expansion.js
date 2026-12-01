@@ -23,7 +23,7 @@ export function buildGates(THREE, scene, { heightAt }) {
   const spots = [], blocks = [], lamps = [];
   GATES.forEach((G) => {
     const y = heightAt(G.x, G.z), yaw = Math.atan2(G.face.x - G.x, G.face.z - G.z); // 门的正面（局部 +z）朝着花园
-    const g = new THREE.Group(); g.position.set(G.x, y, G.z); g.rotation.y = yaw; root.add(g);
+    const g = new THREE.Group(); g.position.set(G.x, y, G.z); g.rotation.y = yaw; g.scale.setScalar(0.82); root.add(g); // 门做矮一点，不抢主景
     // 门：两根柱子 + 上翘的横梁 + 小屋顶
     for (const k of [-1, 1]) { add(new THREE.CylinderGeometry(0.06, 0.07, 2.1, 10), wood, k * 0.7, 1.05, 0, g); add(new THREE.CylinderGeometry(0.1, 0.12, 0.12, 10), stone, k * 0.7, 0.06, 0, g); }
     add(new THREE.BoxGeometry(1.75, 0.09, 0.12), woodD, 0, 2.02, 0, g); add(new THREE.BoxGeometry(1.55, 0.07, 0.1), wood, 0, 1.78, 0, g);
@@ -31,14 +31,16 @@ export function buildGates(THREE, scene, { heightAt }) {
     // 挂一盏小灯，夜里亮
     const lamp = add(new THREE.SphereGeometry(0.075, 12, 10), glow, 0, 1.6, 0.02, g); lamp.scale.y = 1.2; lamps.push(lamp);
     // 木牌 + 拦着的绳子
-    add(new THREE.BoxGeometry(0.8, 0.3, 0.03), [woodD, woodD, woodD, woodD, signMat, woodD], 0, 1.05, 0.12, g);
+    // “修建中”小木牌：挂在门柱中间偏低处，用两根细绳吊在横梁下，牌子在柱子前面，不被挡
+    add(new THREE.BoxGeometry(0.6, 0.22, 0.02), [woodD, woodD, woodD, woodD, signMat, woodD], 0, 0.95, 0.1, g);
+    for (const k of [-1, 1]) add(new THREE.CylinderGeometry(0.006, 0.006, 0.6, 4), rope, k * 0.24, 1.36, 0.1, g, { cast: false });
     const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.68, 0.62, 0.06), new THREE.Vector3(0, 0.45, 0.08), new THREE.Vector3(0.68, 0.62, 0.06)]);
     add(new THREE.TubeGeometry(curve, 16, 0.018, 6), rope, 0, 0, 0, g);
     // 门前几块踏石，像小路在这里断开
     for (let i = 0; i < 4; i++) { const s = add(new THREE.CylinderGeometry(0.2 - i * 0.015, 0.22 - i * 0.015, 0.05, 7), stone, (i % 2 ? 0.12 : -0.1), 0.02, 0.55 + i * 0.5, g, { cast: false }); s.rotation.y = i * 0.7; }
     // 世界坐标的站位：门前 1.1 m
     const sx = G.x + Math.sin(yaw) * 1.1, sz = G.z + Math.cos(yaw) * 1.1;
-    spots.push({ id: G.id, name: G.name, icon: "🚧", verb: "看看", at: [G.x, y + 2.6, G.z], spot: { x: sx, z: sz }, face: yaw + Math.PI, pick: [g], clip: "wait", dur: 2.2,
+    spots.push({ id: G.id, noMarker: true, name: G.name, icon: "🚧", verb: "看看", at: [G.x, y + 2.6, G.z], spot: { x: sx, z: sz }, face: yaw + Math.PI, pick: [g], clip: "wait", dur: 2.2,
       lines: ["这里以后会通往新的地方～", "门后面在修建中，等等看吧。", "下次来说不定就开了！"] });
     blocks.push([G.x - Math.cos(yaw) * 0.7, G.z + Math.sin(yaw) * 0.7], [G.x + Math.cos(yaw) * 0.7, G.z - Math.sin(yaw) * 0.7], [G.x, G.z]);
   });

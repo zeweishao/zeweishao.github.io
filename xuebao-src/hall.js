@@ -41,13 +41,23 @@ function start() {
   const SPR = {
     piggy: ["prop-piggy.webp?v=2", 0.2, [CONSOLE_X + 0.02, 0.95, -2.66]],
     jar: ["prop-jar.webp?v=2", 0.17, [-0.206, 0.305, -2.30]],
-    globe: ["prop-globe.webp?v=2", 0.42, [-W / 2 + 0.78, 0, -3.62]], // 原来的位置让给壁炉，挪到左后角绿植旁
+    globe: ["prop-globe.webp?v=2", 0.42, [-W / 2 + 0.95, 0.565, -3.12]], // 左边沙发靠里那头的小圆边几上（不再摆地上挨着盆栽）
     radio: ["prop-radio.webp?v=2", 0.16, [0.16, 0.305, -2.013]],
     cardbox: ["prop-cardbox.webp?v=2", 0.2, [-1.4, 0.43, -2.4]],
     mailbox: ["prop-mailbox.webp?v=2", 0.58, [1.3, 0, -3.85]],
     note: ["ic-note.webp", 0.12, [-0.19, 0.305, -1.978]]
   };
   Object.entries(SPR).forEach(([id, [f, h, at]]) => hall.addSprite(id, A + f, h, at));
+  // 地球仪下面的小圆边几：胡桃木圆面、细柱、三脚底座
+  {
+    const T3 = hall.THREE, [gx, , gz] = SPR.globe[2], g = new T3.Group(); g.position.set(gx, 0, gz); hall.scene.add(g);
+    const walnut = new T3.MeshStandardMaterial({ color: "#7a4a30", roughness: 0.45 }), brass = new T3.MeshStandardMaterial({ color: "#c9a26b", metalness: 0.7, roughness: 0.35 });
+    const part = (geo, m, y, o = {}) => { const me = new T3.Mesh(geo, m); me.position.y = y; if (o.rz) me.rotation.z = o.rz; if (o.ry) me.rotation.y = o.ry; me.castShadow = me.receiveShadow = true; g.add(me); return me; };
+    part(new T3.CylinderGeometry(0.21, 0.2, 0.03, 40), walnut, 0.55);
+    part(new T3.TorusGeometry(0.205, 0.006, 8, 48).rotateX(Math.PI / 2), brass, 0.55);
+    part(new T3.LatheGeometry([[0, 0], [0.035, 0], [0.028, 0.08], [0.02, 0.25], [0.03, 0.42], [0.024, 0.48], [0, 0.48]].map(([a, b]) => new T3.Vector2(a, b)), 24), walnut, 0.055);
+    for (let k = 0; k < 3; k++) { const leg = new T3.Group(); leg.rotation.y = k * Math.PI * 2 / 3; g.add(leg); const m = new T3.Mesh(new T3.BoxGeometry(0.03, 0.03, 0.2), walnut); m.position.set(0, 0.05, 0.1); m.rotation.x = 0.35; m.castShadow = true; leg.add(m); }
+  }
   // 页面按钮 → 3D 物件
   const LINK = [
     ["[data-prop=frame]", "anchor", "frameL"], ["[data-prop=calendar]", "anchor", "clock"],

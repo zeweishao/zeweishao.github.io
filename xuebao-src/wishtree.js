@@ -112,9 +112,12 @@ export function buildWishTree(THREE, scene, { heightAt, mobile, x = 1.42, z = -1
     // 木牌
     const tex = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 96; const g = c.getContext("2d"); g.fillStyle = "#e9cf9f"; g.fillRect(0, 0, 256, 96); g.strokeStyle = "#7d5636"; g.lineWidth = 6; g.strokeRect(3, 3, 250, 90);
       g.fillStyle = "#4a2c1b"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 44px 'Ma Shan Zheng','STKaiti','KaiTi',serif"; g.fillText("樱花许愿树", 128, 50); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-    const sg = new THREE.Group(); sg.position.set(0.55, 0, 0.98); sg.rotation.y = -0.35; T.add(sg);
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.6, 0.035), new THREE.MeshStandardMaterial({ color: "#6a4630" })); post.position.y = 0.3; sg.add(post);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.02), [0, 0, 0, 0, 1, 1].map((k) => (k ? new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }) : new THREE.MeshStandardMaterial({ color: "#7d5636" })))); board.position.y = 0.58; board.castShadow = true; sg.add(board);
+    // 小木牌：矮矮立在花台前，两根细腿在牌子后面，不挡字；放在 root 上按米算，不跟树一起放大
+    const sg = new THREE.Group(); sg.position.set(0.8, 0, 1.5); sg.rotation.y = -0.3; root.add(sg);
+    const legM = new THREE.MeshStandardMaterial({ color: "#6a4630" }), edgeM = new THREE.MeshStandardMaterial({ color: "#7d5636" });
+    for (const k of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.38, 0.022), legM); leg.position.set(k * 0.12, 0.19, -0.022); leg.castShadow = true; sg.add(leg); }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.016), [edgeM, edgeM, edgeM, edgeM, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }), edgeM]); board.position.y = 0.33; board.castShadow = true; sg.add(board);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.018, 0.05), legM); cap.position.set(0, 0.39, -0.008); sg.add(cap);
   }
   // 注连绳 + 纸垂
   {

@@ -276,10 +276,11 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
       g.fillStyle = "#ff8a4c"; g.beginPath(); g.ellipse(60, 168, 26, 13, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(84, 168); g.lineTo(102, 154); g.lineTo(102, 182); g.fill();
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
     const sign = new THREE.Group(); sign.position.set(-0.62, 0, z1 + 0.1); sign.rotation.y = 0.25; pier.add(sign);
-    for (const k of [-1, 1]) add(new THREE.BoxGeometry(0.05, 0.95, 0.05), plankD, k * 0.3, 0.47, 0, { parent: sign });
-    add(new THREE.BoxGeometry(0.74, 0.34, 0.04), plankD, 0, 0.82, 0, { parent: sign });
-    add(new THREE.PlaneGeometry(0.7, 0.3), std({ map: signTex, roughness: 0.8 }), 0, 0.82, 0.022, { parent: sign, cast: false });
-    add(new THREE.ConeGeometry(0.43, 0.14, 4, 1).rotateY(Math.PI / 4), std({ color: "#5b3f2a" }), 0, 1.05, 0, { parent: sign }).scale.set(1, 1, 0.25);
+    // 两根腿在牌子后面（不挡字），牌子矮一点、小一点
+    for (const k of [-1, 1]) add(new THREE.BoxGeometry(0.03, 0.6, 0.03), plankD, k * 0.2, 0.3, -0.03, { parent: sign });
+    add(new THREE.BoxGeometry(0.5, 0.23, 0.02), plankD, 0, 0.46, 0, { parent: sign });
+    add(new THREE.PlaneGeometry(0.47, 0.2), std({ map: signTex, roughness: 0.8 }), 0, 0.46, 0.011, { parent: sign, cast: false });
+    add(new THREE.ConeGeometry(0.3, 0.08, 4, 1).rotateY(Math.PI / 4), std({ color: "#5b3f2a" }), 0, 0.62, -0.01, { parent: sign }).scale.set(1, 1, 0.22);
     pondSign = { sign, rack, pier };
   }
   const koi = [0, 1, 2].map((i) => {
@@ -580,13 +581,13 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
       lines: ["许个愿吧～", "哇，水花溅到我啦！", "希望明天也是晴天。"], start() { burst = 1; wishAge = 0; } },
     { id: "pond", name: "睡莲钓鱼池", icon: "🎣", at: [POND.x, 0.9, POND.z], spot: POND_VIEW, face: face(POND_VIEW.x, POND_VIEW.z, POND.x, POND.z), pick: [pond], clip: "wave", dur: 3.4,
       lines: ["小鱼小鱼，出来玩～", "睡莲开得好好看。", "嘘，锦鲤在睡觉。"], start() { ripple(-0.9, 0.5); setTimeout(() => ripple(-0.2, 0.1), 250); koi[0].jump = 0; } },
-    { id: "swing", name: "秋千", icon: "🌳", at: [-2.7, 1.75, -15.8], spot: { x: -2.6, z: -15.15 }, face: 0, pick: [swing], clip: "swing", dur: Infinity,
+    { id: "swing", noMarker: true, name: "秋千", icon: "🌳", at: [-2.7, 1.75, -15.8], spot: { x: -2.6, z: -15.15 }, face: 0, pick: [swing], clip: "swing", dur: Infinity,
       lines: ["荡高一点！", "风好舒服～", "推推我嘛。"], start() { swingV += 1.1; },
       // 坐在秋千板上：跟着秋千一起荡
       hold() { swing.updateMatrixWorld(true); _v.set(0, -2.15, -0.02); swing.localToWorld(_v); return { x: _v.x, y: _v.y - 0.075, z: _v.z, yaw: 0, tilt: swingA }; } },
-    { id: "mushroom", name: "蘑菇圈", icon: "🍄", at: [MUSH.x, 1.05, MUSH.z], spot: { x: 2.55, z: -9.05 }, face: face(2.55, -9.05, MUSH.x, MUSH.z), pick: mushrooms.map((m) => m.g), clip: "wow", dur: 2.8,
+    { id: "mushroom", noMarker: true, name: "蘑菇圈", icon: "🍄", at: [MUSH.x, 1.05, MUSH.z], spot: { x: 2.55, z: -9.05 }, face: face(2.55, -9.05, MUSH.x, MUSH.z), pick: mushrooms.map((m) => m.g), clip: "wow", dur: 2.8,
       lines: ["蘑菇会跳舞！", "这是精灵的圈圈吗？", "不能吃哦，只能看。"], start() { mushrooms.forEach((m, i) => setTimeout(() => { m.v += 2.2; }, i * 70)); sporeT = 0; } },
-    { id: "bench", name: "长椅", icon: "🪑", at: [BENCH.x, 0.9, BENCH.z], spot: BENCH_EXIT, exit: BENCH_EXIT, face: BENCH.yaw, pick: [root.userData.bench], clip: "sit", dur: Infinity,
+    { id: "bench", noMarker: true, name: "长椅", icon: "🪑", at: [BENCH.x, 0.9, BENCH.z], spot: BENCH_EXIT, exit: BENCH_EXIT, face: BENCH.yaw, pick: [root.userData.bench], clip: "sit", dur: Infinity,
       lines: ["坐一会儿，看看小鱼。", "这里好安静。", "等你一起来坐。"],
       hold() {
         return {
@@ -595,7 +596,7 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
           z: BENCH.z + Math.cos(BENCH.yaw) * BENCH.front, yaw: BENCH.yaw
         };
       } },
-    { id: "arch", name: "玫瑰拱门", icon: "🌹", at: [-1.15, 1.45, ARCH.z], spot: { x: 0, z: -7.85 }, face: 0, pick: [archG], clip: "wave", dur: 2.6,
+    { id: "arch", noMarker: true, name: "玫瑰拱门", icon: "🌹", at: [-1.15, 1.45, ARCH.z], spot: { x: 0, z: -7.85 }, face: 0, pick: [archG], clip: "wave", dur: 2.6,
       lines: ["欢迎来到小森林！", "玫瑰好香呀。", "从这里开始就是童话啦。"], start() { petalBurst = 1; } }
   ];
   let petalBurst = 0;
