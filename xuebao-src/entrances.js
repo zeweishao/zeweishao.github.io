@@ -4,6 +4,7 @@
  * 每个入口返回 { id, name, icon, href, at, pick, lines }，交给 hall-scene 的牌子和点击系统；点了就镜头凑近、淡出、跳转。
  */
 import { buildMilkTeaCart, buildStarPostbox } from "./garden-props.js";
+import { swapToGlb } from "./prop-glb.js";
 let cafeAt = null;
 export function buildEntrances(THREE, scene, { D, W, FRONT, heightAt, texLoader, maxAniso, A }) {
   const root = new THREE.Group(); root.name = "entrances"; scene.add(root);
@@ -138,7 +139,8 @@ export function buildEntrances(THREE, scene, { D, W, FRONT, heightAt, texLoader,
   // 7) 能量补给站：薄荷绿的奶茶推车，粉白条纹遮阳篷，上面一杯大奶茶
   {
     const x = -4.6, z = -12.75, y = heightAt(x, z), g = group(x, y, z, face(x, z, 0, -11.0));
-    buildMilkTeaCart(THREE, g, { glowMats, anim, maxAniso });
+    const { cafe } = buildMilkTeaCart(THREE, g, { glowMats, anim, maxAniso });
+    swapToGlb(THREE, g, "xuebao-3d/props/milktea-cart-tripo.glb?v=1", { hide: g.children.filter((c) => c !== cafe), fit: "xz", rotY: -Math.PI / 2 }); // Tripo 精模，小茶座仍是程序化
     spots.push({ id: "milk-tea", name: "能量补给站", icon: "🧋", href: "milk-tea.html", at: [x, y + 2.5, z], pick: [g], lines: ["来一杯奶茶补补能量！", "三分糖，加珍珠～"], walk: [x, z, 0.94] });
     { const c = new THREE.Vector3(1.05, 0, 0.55).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y); cafeAt = [x + c.x, z + c.z]; }
   }
@@ -153,9 +155,9 @@ export function buildEntrances(THREE, scene, { D, W, FRONT, heightAt, texLoader,
     floaters(g, 12, "#ffb3c6", 0.05, [0.3, 0.7, 0.85], 0.2).position.z = 0.1;
     spots.push({ id: "messages", name: "悄悄话", icon: "💬", href: "messages.html", at: [x + Math.sin(dir) * 0.15, y + 1.35, z + Math.cos(dir) * 0.15], pick: [g], lines: ["对着树洞说悄悄话吧。", "嘘——只有我们知道。"] });
   }
-  // 9) 星星邮差：小路尽头的星星邮筒，顶上一颗会转的星星
+  // 9) 星星邮差：西南“奶茶街”街角的星星邮筒（正北让给樱花许愿树），顶上一颗会转的星星
   {
-    const x = 0, z = -17.35, y = heightAt(x, z), g = group(x, y, z, 0);
+    const x = -4.0, z = -10.05, y = heightAt(x, z), g = group(x, y, z, face(x, z, 0, -11.0));
     const { st, starM } = buildStarPostbox(THREE, g, { glowMats, maxAniso });
     const big = add(new THREE.ExtrudeGeometry(st, { depth: 0.04, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2 }).center(), starM, 0, 1.78, 0, { parent: g });
     big.scale.setScalar(1.5);

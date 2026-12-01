@@ -298,8 +298,8 @@ export function buildGardenExtras(THREE, scene, { heightAt, mobile, FC = { x: 0,
       p.head.rotation.x = moving ? -0.1 : Math.sin(t * 0.7) * 0.08; p.head.rotation.y = moving ? 0 : Math.sin(t * 0.45) * 0.35;
       p.body.scale.set(1, 1 + (moving ? (air - 0.5) * 0.14 : 0), 1 - (moving ? (air - 0.5) * 0.08 : 0)); p.body.rotation.x = moving ? -Math.cos(t * 9) * 0.12 : 0;
       const twitch = Math.max(0, Math.sin(t * 1.7 + 1) - 0.94) * 6;
-      p.ears.forEach((e, i) => { e.rotation.x = -0.15 - air * 0.5 + (i ? twitch * 0.2 : 0); e.rotation.z = e.userData.base + Math.sin(t * 2 + i) * 0.04; });
-      p.nose.scale.y = 0.007 * (1 + Math.max(0, Math.sin(t * 11)) * 0.3);
+      p.ears?.forEach((e, i) => { e.rotation.x = -0.15 - air * 0.5 + (i ? twitch * 0.2 : 0); e.rotation.z = e.userData.base + Math.sin(t * 2 + i) * 0.04; });
+      if (p.nose) p.nose.scale.y = 0.007 * (1 + Math.max(0, Math.sin(t * 11)) * 0.3);
     }
   }
   function update(dt, t, env, xbPos) {

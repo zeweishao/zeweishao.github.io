@@ -209,7 +209,7 @@
   const SPOT = { rug: { x: 52, y: 93 }, door: { x: 89.5, y: 77.5 } };
   // 给 3D 花园大厅（xuebao-hall.js）读：雪宝站在哪、什么姿势
   window.XBGame = { get pos() { return pos; }, get pose() { return pose; }, get phase() { return S?.phase; }, get role() { return who(); }, SPOT,
-    openWish, openWishTree, talkToZe, talkPet, openFishing, fishInfo: () => S?.fishing,
+    openWish, openWishTree, openWishWrite, openEma, aimDone, talkToZe, talkPet, openFishing, fishInfo: () => S?.fishing,
     // 进入分页面前的确认卡：带一句话，“进去看看”或“先不去”
     confirm({ icon = "", img = "", title, text = "", ok = "进去看看", cancel = "先不去" }) {
       return new Promise((resolve) => {
@@ -750,7 +750,7 @@
     const todayKey = (t) => new Date(t).toLocaleDateString("en-US", { timeZone: "America/New_York" });
     const todayCatch = () => (S.fishLog || []).filter((l) => l.ok && todayKey(l.at) === todayKey(now()));
     const busy = () => fishUI.phase !== "idle";
-    el.innerHTML = `<div class="fhero"><img src="${A}fish-banner.webp?v=1" alt="" onerror="this.remove()"><div class="fhero-t"><b>睡莲池钓鱼</b><small>池子里据说住着会发光的锦鲤……</small></div><button class="fx" aria-label="收竿离开">×</button></div>
+    el.innerHTML = `<div class="fhero"><img src="${A}fish-banner.webp?v=1" alt="" onerror="this.remove()"><div class="fhero-t"><b>睡莲钓鱼池</b><small>池子里据说住着会发光的锦鲤……</small></div><button class="fx" aria-label="收竿离开">×</button></div>
       <div class="fchips"></div><div class="xb-tabs ftabs"><button data-ft="fish">${fic("rod", "🎣")}钓鱼</button><button data-ft="bag">${fic("bag", "🧺")}鱼篓</button><button data-ft="dex">${fic("dex", "📖")}图鉴</button></div><div class="fmain"></div>`;
     const main = el.querySelector(".fmain");
     const chips = () => { const f = F(); el.querySelector(".fchips").innerHTML = `<span>${fic("bait", "🪱")}鱼饵 <b>¥${f.bait}</b>/竿</span><span>${fic("rod", "🎣")}今天还能钓 <b>${f.left}</b>/${f.daily}</span><span>${fic("piggy", "🐷")}存钱罐 <b>${money(S.wallet.balance)}</b></span>`; };
@@ -1150,90 +1150,173 @@
     });
   }
 
-  // ---------- 樱花许愿：许愿池投硬币 → 抽一张愿望签 → 挂到许愿树上 ----------
+  // ---------- 樱花许愿：许愿池自己瞄准扔硬币 → 写下自己的愿望 → 挂到樱花许愿树；树下也能直接挂愿望牌 ----------
   const wishById = Object.fromEntries(D.WISH_GIFTS.map(g => [g.id, g]));
   const cardById = Object.fromEntries(D.WISH_CARDS.map(c => [c.id, c]));
   const luckById = Object.fromEntries(D.WISH_LUCK.map(l => [l.id, l]));
-  // 树上挂的：雪雪抽到的签（新的在前）+ 泽泽一开始挂好的几块
-  const treeWishes = () => [...(S?.wishes || []).map(w => ({ ...w, by: "雪" })), ...D.WISH_SEED.map((w, i) => ({ ...w, at: i + 1 }))];
+  const WSTYLES = [{ id: "pink", name: "樱粉", c: "#f3a9bd" }, { id: "red", name: "朱红", c: "#d2394f" }, { id: "gold", name: "金箔", c: "#e2b456" }, { id: "white", name: "素白", c: "#f1ebe0" }];
+  const wishTitle = (w) => w.text ? (w.title || w.text.slice(0, 6)) : (cardById[w.card]?.title || "如愿");
+  const wishLine = (w) => w.text || cardById[w.card]?.line || "";
+  const rid = (k) => globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}-${k}`;
+  // 树上挂的：自己写的愿望和以前抽的签（新的在前）+ 泽泽一开始挂好的几块
+  const treeWishes = () => [...(S?.wishes || []).map(w => ({ ...w, by: w.by || "雪" })), ...D.WISH_SEED.map((w, i) => ({ ...w, at: i + 1 }))];
+  const costNote = () => who() === "泽" ? "泽泽挂愿望不花钱。" : `挂上去要从存钱罐出 ¥${D.WISH_COST}（现在 ${money(S.wallet.balance)}）。`;
+  const canPay = () => who() === "泽" || S.wallet.balance >= D.WISH_COST - 0.001;
   let wishSending = false, wishRequest = null;
   function openWish() {
     if (!S) return;
     if (!who()) { askWho(() => openWish()); return; }
-    const isZe = who() === "泽", n = (S.wishes || []).length, got = new Set((S.wishes || []).map(w => w.gift).filter(Boolean)).size;
-    const enough = S.wallet.balance >= D.WISH_COST - 0.001;
+    const coins = (S.wishes || []).filter((w) => w.coin).length;
     sheet(`<div class="xb-wishpool"><div class="wp-coin"><img src="${A}ic-coin.webp" alt=""></div>
       <h2>玫瑰许愿池</h2>
-      <p class="sub">往池子里投一枚硬币，闭上眼睛许个愿。雪宝会替你抽一张愿望签，挂到后面那棵樱花树上。签运好的时候，还会捞到一件樱花礼物。</p>
-      <div class="wp-stats"><span>存钱罐 <b>${money(S.wallet.balance)}</b></span><span>许过 <b>${n}</b> 次</span><span>樱花礼物 <b>${got}/${D.WISH_GIFTS.length}</b></span></div>
-      <p class="sub" role="status" id="wishStatus">${isZe ? "许愿要用雪雪存钱罐里的钱，等雪雪来投硬币吧。" : enough ? "" : `还差一点点，要 ¥${D.WISH_COST} 才能许愿。`}</p>
-      <div class="xb-row"><button class="xb-btn" id="wishDraw" ${!isZe && enough && !S.offline && !wishSending ? "" : "disabled"}>投一枚硬币 · ¥${D.WISH_COST}</button><button class="xb-btn ghost" id="wishTreeBtn">看许愿树</button></div></div>`, (el) => {
+      <p class="sub">拿起一枚硬币，点一下池子里的水面，它就落在你点的地方。然后写下愿望，挂到樱花许愿树上。</p>
+      <div class="wp-stats"><span>池底的硬币 <b>${coins}</b></span><span>树上的愿望 <b>${treeWishes().length}</b></span></div>
+      <p class="sub" role="status">${canPay() ? costNote() : `还差一点点，要 ¥${D.WISH_COST} 才能许愿。`}</p>
+      <div class="xb-row"><button class="xb-btn" id="wishAim" ${canPay() && !S.offline ? "" : "disabled"}>拿起硬币</button><button class="xb-btn ghost" id="wishTreeBtn">看许愿树</button></div></div>`, (el) => {
       el.querySelector("#wishTreeBtn").onclick = () => openWishTree();
-      el.querySelector("#wishDraw").onclick = () => drawWish(el);
+      el.querySelector("#wishAim").onclick = () => startAim();
     });
   }
-  async function drawWish(el) {
+  // 瞄准：关掉面板，下面一条提示和“先不扔了”；点水面后硬币飞过去，落定了再写愿望
+  const aimHint = document.createElement("div"); aimHint.className = "xb-aimhint"; aimHint.hidden = true;
+  aimHint.innerHTML = `<span><img src="${A}ic-coin.webp" alt="">点一下池子里的水面，把硬币扔进去</span><button class="xb-btn ghost" type="button">先不扔了</button>`;
+  document.body.append(aimHint);
+  aimHint.querySelector("button").onclick = () => { aimHint.hidden = true; dispatchEvent(new Event("xb:wish-aim-cancel")); };
+  function startAim() {
+    closeSheet(); aimHint.hidden = false;
+    dispatchEvent(new CustomEvent("xb:wish-aim", { detail: { done: (coin) => { aimHint.hidden = true; openWishWrite({ coin }); } } }));
+  }
+  function aimDone() { aimHint.hidden = true; }
+  function openWishWrite({ coin = null } = {}) {
+    if (!S) return;
+    if (!who()) { askWho(() => openWishWrite({ coin })); return; }
+    const cancelCoin = () => { if (coin) dispatchEvent(new Event("xb:wish-aim-cancel")); };
+    sheet(`<div class="xb-wishwrite"><h2>${coin ? "硬币落进水里了" : "挂一块愿望牌"}</h2>
+      <p class="sub">${coin ? "闭上眼睛，把愿望写下来，挂到樱花许愿树上。" : "写下愿望，挂到樱花许愿树上，两个人都看得到。"}</p>
+      <label class="ww-f"><span>标题（可以不写）</span><input id="wwTitle" maxlength="10" placeholder="比如：一起看樱花" autocomplete="off"></label>
+      <label class="ww-f"><span>愿望</span><textarea id="wwText" maxlength="80" rows="3" placeholder="想对樱花树说的话"></textarea><small id="wwCount">0/80</small></label>
+      <div class="ww-styles" role="radiogroup" aria-label="愿望牌颜色">${WSTYLES.map((s, i) => `<button type="button" role="radio" aria-checked="${i === 0}" data-st="${s.id}" style="--sc:${s.c}"><i></i>${s.name}</button>`).join("")}</div>
+      <p class="sub" role="status" id="wwStatus">${canPay() ? costNote() : `还差一点点，要 ¥${D.WISH_COST} 才能许愿。`}</p>
+      <div class="xb-row"><button class="xb-btn" id="wwHang" ${canPay() ? "" : "disabled"}>挂到许愿树上</button><button class="xb-btn ghost" id="wwCancel">${coin ? "不写了" : "先不挂"}</button></div></div>`, (el) => {
+      let style = "pink"; const t = el.querySelector("#wwText"), cnt = el.querySelector("#wwCount");
+      t.addEventListener("input", () => { cnt.textContent = `${t.value.length}/80`; });
+      el.querySelectorAll("[data-st]").forEach((b) => b.onclick = () => { style = b.dataset.st; el.querySelectorAll("[data-st]").forEach((x) => x.setAttribute("aria-checked", String(x === b))); });
+      el.querySelector("#wwCancel").onclick = () => { closeSheet(); cancelCoin(); };
+      el.querySelector(".xb-close")?.addEventListener("click", cancelCoin);
+      el.querySelector("#wwHang").onclick = () => sendWish(el, { coin, style, title: el.querySelector("#wwTitle").value, text: t.value });
+      setTimeout(() => t.focus(), 60);
+    });
+  }
+  async function sendWish(el, w) {
     if (wishSending) return;
-    wishSending = true; const btn = el.querySelector("#wishDraw"); btn.disabled = true;
-    wishRequest ||= globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}-wish`;
-    el.querySelector("#wishStatus").textContent = "闭上眼睛，许个愿……";
-    // 先让小屋里的雪宝把硬币扔进池子（演出和请求同时进行）
-    closeSheet(); Sound.coin();
-    const toss = new Promise((r) => { window.dispatchEvent(new CustomEvent("xb:wish-toss", { detail: { done: r } })); setTimeout(r, 2200); });
+    const st = el.querySelector("#wwStatus");
+    if (!w.text.trim()) { st.textContent = "先写下你的愿望吧。"; el.querySelector("#wwText").focus(); return; }
+    wishSending = true; el.querySelector("#wwHang").disabled = true; st.textContent = "正在挂到树上……";
+    wishRequest ||= rid("wish");
     try {
-      const [data] = await Promise.all([api({ action: "wish", role: who(), requestId: wishRequest }), toss]);
-      wishRequest = null; wishSending = false; S = data; render(); syncTree(true);
-      showWishSlip(data.wish);
+      const data = await api({ action: "wish", role: who(), requestId: wishRequest, ...w });
+      wishRequest = null; wishSending = false; S = data; render(); syncTree(true); syncCoins(true);
+      closeSheet(); Sound.chime?.();
+      dispatchEvent(new CustomEvent("xb:wish-hung", { detail: { wish: data.wish } }));
+      const g = data.wish?.gift && wishById[data.wish.gift];
+      say(g ? `挂好啦！还捞到一件樱花礼物：${g.name}` : "挂好啦，风一吹它就会轻轻晃。", me, 3200);
     } catch (e) {
-      wishSending = false;
+      wishSending = false; el.querySelector("#wwHang").disabled = false;
       if (e.status === 400 || e.status === 403 || e.data?.wallet) wishRequest = null;
       if (e.data?.wallet) { S = e.data; render(); }
-      say(e.message || "硬币好像没投进去，再试一次吧。");
+      st.textContent = e.message || "没挂上，再试一次吧。";
     }
   }
-  // 抽到的签：一张纸从卷着的样子展开，盖上签运的红印；带礼物的话下面再亮出礼物
-  function showWishSlip(w) {
-    const c = cardById[w.card] || { title: "如愿", line: "" }, L = luckById[w.luck] || D.WISH_LUCK[1], g = w.gift && wishById[w.gift];
-    layer.hidden = false; layer.className = "xb-open xb-slip-on";
-    layer.innerHTML = `<div class="xb-rays"></div><div class="xb-slip ${w.luck}">
-        <div class="sl-paper"><span class="sl-stamp" style="--lc:${L.color}">${esc(L.name)}</span>
-          <small>樱花许愿签</small><h2>${esc(c.title)}</h2><p>${esc(c.line)}</p></div>
-        ${g ? `<div class="sl-gift"><span class="ic">${wgPic(g)}</span><div><b>还捞到了一件礼物：${esc(g.name)}</b><br>${esc(g.note)}</div></div>` : ""}
-      </div>
-      <div class="xb-row sl-actions"><button class="xb-btn" id="slipHang">挂到许愿树上</button><button class="xb-btn ghost" id="slipAgain" ${S.wallet.balance >= D.WISH_COST ? "" : "disabled"}>再许一次 · ¥${D.WISH_COST}</button></div>`;
-    Sound[w.luck === "daikichi" ? "fanfare" : "chime"]?.();
-    if (g) setTimeout(() => Sound.sparkle(), 900);
-    const close = () => { layer.hidden = true; layer.innerHTML = ""; layer.className = "xb-open"; };
-    layer.querySelector("#slipHang").onclick = () => { close(); window.dispatchEvent(new CustomEvent("xb:wish-hung")); say(w.luck === "daikichi" ? "大吉！挂在最显眼的地方～" : "挂好啦，风一吹它就会轻轻晃。", me, 3000); };
-    layer.querySelector("#slipAgain").onclick = () => { close(); openWish(); };
-  }
-  // 许愿树：所有挂着的绘马；点一块看那一块
+  // 许愿树：所有挂着的愿望；点一块看那一块
   function openWishTree(one) {
     if (!S) return;
     const list = treeWishes();
+    const who2 = (w) => (w.by === "泽" ? "泽泽" : "雪雪");
     if (one) {
-      const c = cardById[one.card] || { title: "如愿", line: "" }, L = luckById[one.luck] || D.WISH_LUCK[1], g = one.gift && wishById[one.gift];
-      sheet(`<div class="xb-ema-view"><div class="ema-board"><span class="sl-stamp" style="--lc:${L.color}">${esc(L.name)}</span><h2>${esc(c.title)}</h2><p>${esc(c.line)}</p>
-        <small>${one.by === "泽" ? "泽泽替你挂的" : "雪雪许的愿"}${one.at > 1e9 ? ` · ${md(one.at)}` : ""}</small></div>
-        ${g ? `<p class="sub">这一签带回了：<span class="wg-inline">${wgPic(g)}</span>${esc(g.name)}</p>` : ""}
+      const L = luckById[one.luck] || D.WISH_LUCK[1], g = one.gift && wishById[one.gift], st = WSTYLES.find((s) => s.id === one.style);
+      sheet(`<div class="xb-ema-view"><div class="ema-board${one.text ? " own" : ""}"${st ? ` style="--wc:${st.c}"` : ""}><span class="sl-stamp" style="--lc:${L.color}">${esc(L.name)}</span><h2>${esc(wishTitle(one))}</h2><p>${esc(wishLine(one))}</p>
+        <small>${one.text ? `${who2(one)}许的愿` : one.by === "泽" ? "泽泽替你挂的" : "雪雪抽到的签"}${one.at > 1e9 ? ` · ${md(one.at)}` : ""}${one.coin ? " · 许愿池里有它的硬币" : ""}</small></div>
+        ${g ? `<p class="sub">这个愿望带回了：<span class="wg-inline">${wgPic(g)}</span>${esc(g.name)}</p>` : ""}
         <div class="xb-row"><button class="xb-btn ghost" id="emaAll">看看其它愿望</button></div></div>`, (el) => { el.querySelector("#emaAll").onclick = () => openWishTree(); });
       return;
     }
-    sheet(`<h2>樱花许愿树</h2><p class="sub">树上挂着 ${list.length} 块绘马。风一吹，它们就轻轻晃。</p>
-      <div class="xb-ema-list">${moreList(list, (w, i) => { const c = cardById[w.card] || { title: "如愿" }, L = luckById[w.luck] || D.WISH_LUCK[1]; return `<button class="ema-mini" data-ema="${i}"><i style="--lc:${L.color}">${esc(L.name)}</i><b>${esc(c.title)}</b><small>${w.by === "泽" ? "泽泽" : "雪雪"}</small></button>`; }, 12, "div")}</div>
-      <div class="xb-row"><button class="xb-btn" id="emaPool">去许愿池许个愿</button></div>`, (el) => {
+    sheet(`<h2>樱花许愿树</h2><p class="sub">树上挂着 ${list.length} 个愿望，点一块就能读。</p>
+      <div class="xb-ema-list">${moreList(list, (w, i) => { const L = luckById[w.luck] || D.WISH_LUCK[1], st = WSTYLES.find((s) => s.id === w.style); return `<button class="ema-mini${w.text ? " own" : ""}" data-ema="${i}"${st ? ` style="--wc:${st.c}"` : ""}><i style="--lc:${L.color}">${esc(L.name)}</i><b>${esc(wishTitle(w))}</b><small>${who2(w)}</small></button>`; }, 12, "div")}</div>
+      <div class="xb-row"><button class="xb-btn" id="wishHang">挂一块愿望牌</button><button class="xb-btn ghost" id="emaPool">去许愿池扔硬币</button></div>`, (el) => {
       el.addEventListener("click", (e) => { const b = e.target.closest("[data-ema]"); if (b) openWishTree(list[Number(b.dataset.ema)]); });
+      el.querySelector("#wishHang").onclick = () => openWishWrite();
       el.querySelector("#emaPool").onclick = () => openWish();
     });
   }
-  // 把树上的绘马同步给 3D 场景
-  let treeKey = "";
+  // ---------- 神社绘马架：自己写一块绘马挂上去（和许愿树分开） ----------
+  const EMA_KINDS = [{ id: "love", name: "恋爱", ic: "💗" }, { id: "peace", name: "平安", ic: "⛩️" }, { id: "health", name: "健康", ic: "🍀" }, { id: "study", name: "学业", ic: "📚" }, { id: "wish", name: "心愿", ic: "🌸" }];
+  const kindOf = (id) => EMA_KINDS.find((k) => k.id === id) || EMA_KINDS[4];
+  let emaSending = false, emaRequest = null;
+  function openEma(one) {
+    if (!S) return;
+    const list = S.emas || [];
+    if (one) {
+      const k = kindOf(one.kind);
+      sheet(`<div class="xb-ema-view"><div class="ema-board wood"><span class="ek">${k.ic} ${esc(k.name)}</span><p class="et">${esc(one.text)}</p>
+        <small>${one.by === "泽" ? "泽泽" : "雪雪"}挂的${one.at > 1e9 ? ` · ${md(one.at)}` : ""}</small></div>
+        <div class="xb-row"><button class="xb-btn ghost" id="emaBack">看看其它绘马</button></div></div>`, (el) => { el.querySelector("#emaBack").onclick = () => openEma(); });
+      return;
+    }
+    sheet(`<h2>绘马架</h2><p class="sub">${list.length ? `架子上挂着 ${list.length} 块绘马。` : "架子上还空着，写第一块绘马吧。"}在木牌上写下祈愿，挂在神社里。</p>
+      ${list.length ? `<div class="xb-ema-list">${moreList(list, (e, i) => { const k = kindOf(e.kind); return `<button class="ema-mini wood" data-em="${i}"><i style="--lc:#8a5a3a">${k.ic} ${esc(k.name)}</i><b>${esc(e.text.slice(0, 6))}</b><small>${e.by === "泽" ? "泽泽" : "雪雪"}</small></button>`; }, 12, "div")}</div>` : ""}
+      <div class="xb-row"><button class="xb-btn" id="emaWrite">写一块绘马</button></div>`, (el) => {
+      el.addEventListener("click", (e) => { const b = e.target.closest("[data-em]"); if (b) openEma(list[Number(b.dataset.em)]); });
+      el.querySelector("#emaWrite").onclick = () => openEmaWrite();
+    });
+  }
+  function openEmaWrite() {
+    if (!S) return;
+    if (!who()) { askWho(() => openEmaWrite()); return; }
+    sheet(`<div class="xb-wishwrite ema"><h2>写一块绘马</h2><p class="sub">选一个祈愿，写在木牌上，挂到神社的绘马架上。</p>
+      <div class="ww-styles kinds" role="radiogroup" aria-label="祈愿">${EMA_KINDS.map((k, i) => `<button type="button" role="radio" aria-checked="${i === 0}" data-k="${k.id}">${k.ic} ${k.name}</button>`).join("")}</div>
+      <label class="ww-f"><span>祈愿</span><textarea id="ewText" maxlength="40" rows="2" placeholder="比如：愿我们一直在一起"></textarea><small id="ewCount">0/40</small></label>
+      <p class="sub" role="status" id="ewStatus">${who() === "泽" ? "泽泽挂绘马不花钱。" : `挂上去要从存钱罐出 ¥${D.WISH_COST}（现在 ${money(S.wallet.balance)}）。`}</p>
+      <div class="xb-row"><button class="xb-btn" id="ewHang" ${canPay() ? "" : "disabled"}>挂到绘马架上</button><button class="xb-btn ghost" id="ewCancel">先不挂</button></div></div>`, (el) => {
+      let kind = "love"; const t = el.querySelector("#ewText");
+      t.addEventListener("input", () => { el.querySelector("#ewCount").textContent = `${t.value.length}/40`; });
+      el.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => { kind = b.dataset.k; el.querySelectorAll("[data-k]").forEach((x) => x.setAttribute("aria-checked", String(x === b))); });
+      el.querySelector("#ewCancel").onclick = () => closeSheet();
+      el.querySelector("#ewHang").onclick = async () => {
+        if (emaSending) return; const st = el.querySelector("#ewStatus");
+        if (!t.value.trim()) { st.textContent = "绘马上还没写字呢。"; t.focus(); return; }
+        emaSending = true; el.querySelector("#ewHang").disabled = true; st.textContent = "正在挂上去……"; emaRequest ||= rid("ema");
+        try {
+          const data = await api({ action: "ema", role: who(), requestId: emaRequest, kind, text: t.value });
+          emaRequest = null; emaSending = false; S = data; render(); syncEmas(true); closeSheet(); Sound.chime?.();
+          say("绘马挂好啦，神明大人会看到的。", me, 3000);
+        } catch (e) {
+          emaSending = false; el.querySelector("#ewHang").disabled = false;
+          if (e.status === 400 || e.status === 403 || e.data?.wallet) emaRequest = null;
+          if (e.data?.wallet) { S = e.data; render(); }
+          st.textContent = e.message || "没挂上，再试一次吧。";
+        }
+      };
+      setTimeout(() => t.focus(), 60);
+    });
+  }
+  // 把愿望、硬币、绘马同步给 3D 场景
+  let treeKey = "", coinKey = "", emaKey = "";
   function syncTree(force) {
     const t = window.XBHall?.hall?.wishTree; if (!t || !S) return;
-    const list = treeWishes(), k = list.map((w) => w.at + w.card).join("|");
+    const list = treeWishes(), k = list.map((w) => (w.id || w.at + w.card)).join("|");
     if (!force && k === treeKey) return; treeKey = k; t.setWishes(list, D.WISH_CARDS);
   }
-  setInterval(() => syncTree(false), 1500);
+  function syncCoins(force) {
+    const h = window.XBHall?.hall; if (!h?.setCoins || !S) return;
+    const list = (S.wishes || []).filter((w) => w.coin).map((w) => w.coin), k = list.map((c) => c.x + "," + c.z).join("|");
+    if (!force && k === coinKey) return; coinKey = k; h.setCoins(list);
+  }
+  function syncEmas(force) {
+    const r = window.XBHall?.hall?.shrine; if (!r?.setEmas || !S) return;
+    const list = S.emas || [], k = list.map((e) => e.id).join("|");
+    if (!force && k === emaKey) return; emaKey = k; r.setEmas(list, EMA_KINDS);
+  }
+  setInterval(() => { syncTree(false); syncCoins(false); syncEmas(false); }, 1500);
 
   // ---------- 剧情对话（Galgame 那样：立绘 + 名字牌 + 一个字一个字打出来的台词 + 选项） ----------
   // node：{ who, text（可以是函数）, next | choices: [{ t, go | act | end }] }；act 会关掉对话再做动作

@@ -187,6 +187,7 @@ function start() {
     down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, onCanvas: e.target === canvas, id: e.pointerId };
   }, true);
   addEventListener("pointermove", (e) => {
+    if (hall.aiming && e.pointerType === "mouse") hall.aimHover((e.clientX - SR.left) / SR.width, (e.clientY - SR.top) / SR.height);
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch && pts.size === 2) { view.touched = true; view.distT = Math.min(view.maxDist, Math.max(view.minDist, pinch.dist * pinch.d / Math.max(20, span()))); return; }
@@ -205,6 +206,8 @@ function start() {
     if (!d.onCanvas || e.type === "pointercancel") return;
     char.touch();
     const nx = (e.clientX - SR.left) / SR.width, ny = (e.clientY - SR.top) / SR.height;
+    // 许愿池瞄准中：点水面扔硬币，点别处提示一下
+    if (hall.aiming) { if (hall.aimTap(nx, ny) === "miss") G()?.react?.("要扔进池子的水里哦～"); else G()?.aimDone?.(); return; }
     // 先看是不是点了能互动的东西（喷泉、秋千……）：让雪宝走过去做
     const id = hall.pick(nx, ny);
     if (id) {
@@ -212,6 +215,7 @@ function start() {
       if (!s) return;
       if (s.action === "wish-fountain") { s.start?.(); G()?.openWish?.(); return; }
       if (s.action === "wish-tree") { const w = hall.pickEma(nx, ny); G()?.openWishTree?.(w || undefined); return; }
+      if (s.action === "ema-rack") { const e = hall.pickShrineEma(nx, ny); G()?.openEma?.(e || undefined); return; }
       if (s.action === "ze-npc") {
         if (Math.hypot(char.mesh.position.x-s.spot.x,char.mesh.position.z-s.spot.z)<1.2) G()?.talkToZe?.();
         else { char.goTo(s.spot); char.pending=s; hall.mark(s.spot.x,s.spot.z); }
@@ -288,6 +292,7 @@ function start() {
     if (s.href) { askEnter(s); return; }
     if (s.action === "wish-fountain") { s.start?.(); G()?.openWish?.(); return; }
     if (s.action === "wish-tree") { G()?.openWishTree?.(); return; }
+    if (s.action === "ema-rack") { G()?.openEma?.(); return; }
     if (s.action === "ze-npc") { G()?.talkToZe?.(); return; }
     if (s.action === "pet") { hall.extras.poke(s.pet); G()?.talkPet?.(s.id.replace("pet-", "")); return; }
     if (s.action === "player") { G()?.music?.open("video"); return; }
@@ -314,6 +319,8 @@ function start() {
   };
   addEventListener("xb:ze-action", (e) => hall.zeAction(e.detail));
   addEventListener("xb:wish-toss", (e) => hall.tossCoin(e.detail?.done));
+  addEventListener("xb:wish-aim", (e) => hall.aimCoin(e.detail?.done));
+  addEventListener("xb:wish-aim-cancel", () => hall.aimCancel());
   // 两个人的动作做到一半时：音效 + 一句话
   const DUO_LINES = { hug: ["抱紧一点～", "好暖和。", "不想松开。"], kiss: ["啾～", "脸红了啦！", "再来一下嘛。"], lift: ["哇——好高！", "我飞起来啦！", "别松手哦！"], five: ["耶！", "啪！", "默契满分！"], hand: ["牵好啦，一起走。", "手好暖。"] };
   hall.onDuo((id) => { G()?.sound?.(id === "five" ? "pop" : id === "lift" ? "fanfare" : "chime"); const L0 = DUO_LINES[id]; if (L0) G()?.react?.(L0[Math.floor(Math.random() * L0.length)]); });

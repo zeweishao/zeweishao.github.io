@@ -18,6 +18,7 @@ import { buildZe } from "./ze-model.js";
 import { buildEri } from "./eri-model.js";
 import { buildShrine } from "./shrine.js";
 import { buildWishTree } from "./wishtree.js";
+import { buildGates } from "./expansion.js";
 import { buildFireplace } from "./fireplace.js";
 import { buildGarden } from "./garden.js";
 import { buildEntrances } from "./entrances.js";
@@ -295,7 +296,8 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   const FP = { x: 0, z: FRONT };
   const fireplace = buildFireplace(THREE, scene, { at: [FP.x, 0, FRONT - 0.004], ry: Math.PI, mobile, photo: A + "pc-hz-snow.webp", texLoader });
   framed("fancy_picture_frame_02", "pc-ly-lamp", { scale: 0.78, ry: Math.PI, at: [FP.x, 1.78, FRONT - 0.03], anchor: "frameFP" });
-  const wishTree = buildWishTree(THREE, scene, { heightAt: garden.heightAt, mobile });
+  const wishTree = buildWishTree(THREE, scene, { heightAt: garden.heightAt, mobile, x: 0, z: -17.6, K: 1.4 }); // 正北，和房门、喷泉一条轴线
+  const gates = buildGates(THREE, scene, { heightAt: garden.heightAt }); // 外圈三道扩建小门（expansion.js）
   // 瀑布小溪、宠物、灯串、彩旗、野餐毯、远山城堡热气球（garden-extras.js）
   const extras = buildGardenExtras(THREE, scene, { heightAt: garden.heightAt, mobile, Z0: garden.Z0 });
   // ---------- 樱花神社（shrine.js）：草坪左边外的小坡上，鸟居朝着喷泉 ----------
@@ -478,7 +480,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   // 能走的地方：一张地面网格（walkmap.js）。大厅前半 + 两张沙发中间的过道 + 门洞 + 花园，家具和树挖掉
   const WM = createWalkMap({ x0: -12.6, x1: 24.6, z0: -19, z1: FRONT }); // x 到 24.6：右边外面是神社本殿内部（独立场景）
   WM.rect(-1.8, 2.0, -1.05, FRONT - 0.75).rect(-0.85, 0.85, -D + 0.75, -1.05).circle(0, SAL.z, 0.62);
-  garden.walk(WM); wishTree.walk(WM); WM.rect(-.68,1.08,FRONT-.72,FRONT,0); ent.walk(WM); fh.walk(WM); extras.walk(WM); WM.circle(wx.snowman.x, wx.snowman.z, 0.3); shrine.walk(WM); sIn.walk(WM);
+  garden.walk(WM); wishTree.walk(WM); gates.walk(WM); WM.rect(-.68,1.08,FRONT-.72,FRONT,0); ent.walk(WM); fh.walk(WM); extras.walk(WM); WM.circle(wx.snowman.x, wx.snowman.z, 0.3); shrine.walk(WM); sIn.walk(WM);
   wx.snowifyTree(scene, (o) => o === xb || o === ze.root || o === snowStand || o === fireplace.root); // 先给屋外材质都装上积雪着色器（平时为 0，不影响画面），下雪时不再卡一下
   const walkClamp = (x, z) => WM.clamp(x, z);
   // 只展示已加载的精模。新版失败时尝试上一版，加载期间保持人物隐藏。
@@ -883,7 +885,36 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.006, 20), new THREE.MeshStandardMaterial({ color: "#f2c86a", metalness: 1, roughness: 0.25, emissive: "#6a4a10", emissiveIntensity: 0.4 }));
   coin.visible = false; coin.userData.noHit = true; scene.add(coin);
   let coinFly = null;
-  function tossCoin(done) {
+  // ---------- 许愿池：池底的硬币（每个带落点的愿望一枚）+ 自己瞄准扔硬币 ----------
+  const POOL_R = 0.85, POOL_Y = 0.292;
+  const poolCoins = new THREE.InstancedMesh(coin.geometry, coin.material, 200); poolCoins.count = 0; poolCoins.userData.noHit = true; poolCoins.frustumCulled = false; scene.add(poolCoins);
+  const restCoin = coin.clone(); restCoin.visible = false; scene.add(restCoin); // 刚扔进去、愿望还没写完的那枚
+  const poolAt = (c) => { const r = Math.hypot(c.x, c.z) || 1e-6, k = Math.min(0.82, Math.max(0.3, r * POOL_R)) / r; return { x: FCX + c.x * k, z: FCZ + c.z * k }; };
+  function setCoins(list) {
+    const d = new THREE.Object3D(); let n = 0;
+    for (const c of list.slice(0, 200)) { const q = poolAt(c); d.position.set(q.x, POOL_Y - 0.012, q.z); d.rotation.set(Math.sin(n * 7.1) * 0.25, n * 2.4, Math.cos(n * 5.3) * 0.25); d.updateMatrix(); poolCoins.setMatrixAt(n++, d.matrix); }
+    poolCoins.count = n; poolCoins.instanceMatrix.needsUpdate = true; restCoin.visible = false;
+  }
+  const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.055, 0.085, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffd86b", transparent: true, opacity: 0.95, depthWrite: false }));
+  aimRing.visible = false; aimRing.userData.noHit = true; aimRing.renderOrder = 6; scene.add(aimRing);
+  const poolPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -POOL_Y);
+  let aim = null;
+  function poolPoint(nx, ny) {
+    ndc.set(nx * 2 - 1, -(ny * 2 - 1)); ray.setFromCamera(ndc, camera); const p = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(poolPlane, p)) return null;
+    const r = Math.hypot(p.x - FCX, p.z - FCZ); return r > 0.86 || r < 0.22 ? null : p;
+  }
+  function aimCoin(done) { aim = { done }; restCoin.visible = false; }
+  function aimCancel() { aim = null; aimRing.visible = false; restCoin.visible = false; }
+  function aimHover(nx, ny) { if (!aim) return; const p = poolPoint(nx, ny); aimRing.visible = !!p; if (p) aimRing.position.set(p.x, POOL_Y + 0.004, p.z); }
+  // 点水面：硬币朝那里飞过去；点到池子外面返回 "miss"
+  function aimTap(nx, ny) {
+    if (!aim) return null; const p = poolPoint(nx, ny); if (!p) return "miss";
+    const done = aim.done; aim = null; aimRing.visible = true; aimRing.position.set(p.x, POOL_Y + 0.004, p.z);
+    tossCoin(() => { aimRing.visible = false; done?.({ x: +((p.x - FCX) / POOL_R).toFixed(3), z: +((p.z - FCZ) / POOL_R).toFixed(3) }); }, p);
+    return "ok";
+  }
+  function tossCoin(done, target) {
     const p = xb.position, d = Math.hypot(p.x - FCX, p.z - FCZ), near = d < 3.2 && P0().y < 0.5;
     const from = new THREE.Vector3();
     if (near) {
@@ -891,8 +922,8 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
       char.act = { s: { id: "_toss", clip: "wave", dur: 1.6, face: Math.atan2(FCX - p.x, FCZ - p.z) }, t: 0, from: p.clone() };
       if (GLB.hands?.[1]) GLB.hands[1].getWorldPosition(from); else from.set(p.x, p.y + 0.6, p.z);
     } else from.set(FCX + 0.4, 2.6, FCZ + 0.6);
-    const a = Math.atan2(from.x - FCX, from.z - FCZ), to = new THREE.Vector3(FCX + Math.sin(a) * 0.62, 0.292, FCZ + Math.cos(a) * 0.62);
-    coinFly = { from, to, t: near ? -0.45 : 0, T: near ? 0.85 : 0.7, done }; coin.visible = false;
+    const a = Math.atan2(from.x - FCX, from.z - FCZ), to = target ? new THREE.Vector3(target.x, POOL_Y, target.z) : new THREE.Vector3(FCX + Math.sin(a) * 0.62, 0.292, FCZ + Math.cos(a) * 0.62);
+    coinFly = { from, to, t: near ? -0.45 : 0, T: near ? 0.85 : 0.7, done, rest: !!target }; coin.visible = false;
   }
   const P0 = () => char;
   function stepCoin(dt) {
@@ -900,7 +931,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     const k = Math.min(1, c.t / c.T); coin.visible = true;
     coin.position.lerpVectors(c.from, c.to, k); coin.position.y += Math.sin(k * Math.PI) * 0.7;
     coin.rotation.set(c.t * 14, c.t * 5, 0);
-    if (k >= 1) { coin.visible = false; splash(c.to.x, 0.292, c.to.z, 22, 0.55); SPOTS.fountain?.start?.(); onSplash?.(0.4); const f = c.done; coinFly = null; setTimeout(() => f?.(), 450); }
+    if (k >= 1) { coin.visible = false; if (c.rest) { restCoin.position.set(c.to.x, POOL_Y - 0.012, c.to.z); restCoin.rotation.set(0.15, 0, 0.1); restCoin.visible = true; } splash(c.to.x, 0.292, c.to.z, 22, 0.55); SPOTS.fountain?.start?.(); onSplash?.(0.4); const f = c.done; coinFly = null; setTimeout(() => f?.(), 450); }
   }
   function endFishing() { rod.visible = bob.visible = fishLine.visible = false; }
   const char = {
@@ -915,7 +946,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
       // 走去别处就不再做手上的互动
       if (this.pending && Math.hypot(c.x - this.pending.spot.x, c.z - this.pending.spot.z) > 0.3) this.pending = null;
       if (this.act && !(this.pending && this.pending === this.act.s)) this.endAct();
-      if (snap) { this.seatExit = null; xb.position.copy(to); this.path = []; this.to.copy(to); return; }
+      if (snap) { this.seatExit = null; xb.position.copy(to); this.path = []; this.to.copy(to); zone.snapped = true; return; } // 瞬间放过去（进页面时恢复位置）不算走过门，下一帧直接换区、不放过场
       const same = this.run && this.to.distanceTo(to) < 0.35;
       const from = this.seatExit?.end || xb.position;
       this.path = WM.path(from.x, from.z, c.x, c.z).map((q) => new THREE.Vector3(q.x, 0, q.z));
@@ -1368,6 +1399,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     if (playerZe) { if (zone.id !== "all") switchZone("all", true); return; }
     const p = xb.position;
     if (zone.id === null || zone.id === "all") { switchZone(sideOf(p), true); return; }
+    if (zone.snapped) { zone.snapped = false; if ((zone.id === "room" || zone.id === "garden") && sideOf(p) !== zone.id) { switchZone(sideOf(p), true); return; } }
     if (zone.id === "room" && p.z < -D - 0.55) { switchZone("garden"); return; }
     if (zone.id === "garden") {
       if (p.z > -D + 0.35) { switchZone("room"); return; }
@@ -1434,7 +1466,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
     if (view.focus.z < garden.Z0) sun.target.position.set(Math.round(view.focus.x * 2) / 2, 0, Math.round(view.focus.z * 2) / 2); else sun.target.position.set(0, 0, -2.4);
     setSunDir(cur.elev, env.hour);
     const genv = { night: env.weather === "night", dusk: L.sky === "dusk", rain: env.weather === "rainy", snow: env.weather === "snowy" };
-    fireplace.update(dt, t, genv.night, camera); wishTree.update(dt, t); shrine.update(dt, t, genv);
+    fireplace.update(dt, t, genv.night, camera); wishTree.update(dt, t, genv.night); gates.update(dt, genv.night); shrine.update(dt, t, genv);
     if (zone.id !== "figures") { garden.update(dt, t, genv); ent.update(dt, t, genv); }
     extras.update(dt, t, genv, xb.position); fh.update(dt, t, genv, xb.position); sIn.update(dt, t, zone.id === "shrine"); stepZone(L.sky + "|" + env.weather);
     stepFuro(dt, t);
@@ -1473,13 +1505,13 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
       face: k < 0 ? Math.PI / 2 : -Math.PI / 2, pick: [], clip: "sit", dur: Infinity, lines: ["沙发好软～", "坐一会儿。", "陷进去啦。"],
       hold: () => ({ x: k * 1.4, y: 0.135, z: -2.15, yaw: k < 0 ? Math.PI / 2 : -Math.PI / 2 }) }))
   ];
-  const ALL = [zeSpot, furoSpot, ...shrine.spots, ...houseSpots, ...wishTree.spots, ...extras.spots, ...fh.spots, ...garden.spots, ...ent.spots, ...sIn.spots], SPOTS = {}; ALL.forEach((s) => { SPOTS[s.id] = s; });
+  const ALL = [zeSpot, furoSpot, ...shrine.spots, ...houseSpots, ...wishTree.spots, ...gates.spots, ...extras.spots, ...fh.spots, ...garden.spots, ...ent.spots, ...sIn.spots], SPOTS = {}; ALL.forEach((s) => { SPOTS[s.id] = s; });
   // 情景键上显示的动词（走到旁边时右下角那颗按钮变成这个）
   const VERB = { fountain: "许愿", pond: "钓鱼", swing: "荡秋千", mushroom: "蹦蘑菇", bench: "坐下", arch: "闻闻玫瑰", letter: "读情书", albums: "看照片", videos: "看回忆",
     comic: "看漫画", stories: "听故事", "milk-tea": "买奶茶", messages: "说悄悄话", "star-post": "寄星星信", gramophone: "放音乐", figures: "进手办屋", "ze-npc": "找泽泽", "wish-tree": "读愿望", "pet-cat": "摸摸猫", "pet-bunny": "摸摸兔", "pet-husky": "摸摸狗" };
   ALL.forEach((s0) => { s0.verb ||= VERB[s0.id] || s0.cta || s0.name; });
   // 睡莲池：走到池边拿起鱼竿，打开钓鱼小游戏（鱼饵 ¥5 一竿，每天 20 竿）；收竿或走开就结束
-  if (SPOTS.pond) Object.assign(SPOTS.pond, { name: "睡莲池", clip: "wait", dur: Infinity, fish: true, game: true, lines: ["拿好鱼竿～", "嘘——鱼要来了。"],
+  if (SPOTS.pond) Object.assign(SPOTS.pond, { name: "睡莲钓鱼池", clip: "wait", dur: Infinity, fish: true, game: true, lines: ["拿好鱼竿～", "嘘——鱼要来了。"],
     start() { fishGame.phase = "idle"; fishGame.t0 = clock;
       // 一个窗口装下所有：插画、鱼饵/竿数、抛竿、鱼篓、图鉴（不再先弹确认卡再弹钓鱼面板）
       setTimeout(() => { if (char.act?.s === SPOTS.pond) window.XBGame?.openFishing?.(); }, 300); } });
@@ -1793,5 +1825,6 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
 
   // 调试：让泽泽去某个点（测试找路、走门）
   const zeGo = (x, z) => { zeWander = { x, z, yaw: 0, cue: "look", dur: 3, fx: null }; zePath = null; zeIdleT = clock; };
-  return { zeGo, fishSet, fishEnd, rescue, eri, furo, shrine, WM, setFocus, THREE, renderer, scene, camera, update, resize, view, anchors, sprites, addSprite, char, floorAt, groundAt, pick, interact, peek, hitChar, setCanvasCard, mobile, SAL, ROOM, garden, extras, mark, wx, wishTree, fireplace, setPlayer, zeAction, nearestSpot, tossCoin, duoReady, duoAct, onDuo(f) { onDuo = f; }, get zeFollow() { return zeFollow; }, pickEma(nx, ny) { ndc.set(nx * 2 - 1, -(ny * 2 - 1)); ray.setFromCamera(ndc, camera); return ray.intersectObjects(wishTree.emaPick, false)[0]?.object.userData.wish || null; }, onSplash(f) { onSplash = f; }, onBonk(f) { onBonk = f; }, CEILS, PLATS, propTop, moveH, get focusDebug() { const v = focusSp.position.clone().project(camera); return { id: focusS?.id, vis: focusSp.visible, op: focusSp.material.opacity, sx: (v.x + 1) / 2, sy: (1 - v.y) / 2, scale: focusSp.scale.y }; }, get zeDebug() { return { x: +ze.root.position.x.toFixed(2), z: +ze.root.position.z.toFixed(2), door: +doorA.toFixed(2), cue: clock < zeCueUntil ? zeCue : "", wander: zeWander && { x: zeWander.x, cue: zeWander.cue, arrived: !!zeWander.arrived }, pz: pzCue?.id || "", clock: +clock.toFixed(1), idle: +(clock - zeIdleT).toFixed(1), walk: zeWalk, follow: zeFollow, duo: !!duo }; }, emote, SPOTS, surfaceAt };
+  const pickShrineEma = (nx, ny) => { ndc.set(nx * 2 - 1, -(ny * 2 - 1)); ray.setFromCamera(ndc, camera); return shrine.pickEmaAt(ray); };
+  return { pickShrineEma, setCoins, aimCoin, aimCancel, aimHover, aimTap, get aiming() { return !!aim; }, zeGo, fishSet, fishEnd, rescue, eri, furo, shrine, WM, setFocus, THREE, renderer, scene, camera, update, resize, view, anchors, sprites, addSprite, char, floorAt, groundAt, pick, interact, peek, hitChar, setCanvasCard, mobile, SAL, ROOM, garden, extras, mark, wx, wishTree, fireplace, setPlayer, zeAction, nearestSpot, tossCoin, duoReady, duoAct, onDuo(f) { onDuo = f; }, get zeFollow() { return zeFollow; }, pickEma(nx, ny) { ndc.set(nx * 2 - 1, -(ny * 2 - 1)); ray.setFromCamera(ndc, camera); return ray.intersectObjects(wishTree.emaPick, false)[0]?.object.userData.wish || null; }, onSplash(f) { onSplash = f; }, onBonk(f) { onBonk = f; }, CEILS, PLATS, propTop, moveH, get focusDebug() { const v = focusSp.position.clone().project(camera); return { id: focusS?.id, vis: focusSp.visible, op: focusSp.material.opacity, sx: (v.x + 1) / 2, sy: (1 - v.y) / 2, scale: focusSp.scale.y }; }, get zeDebug() { return { x: +ze.root.position.x.toFixed(2), z: +ze.root.position.z.toFixed(2), door: +doorA.toFixed(2), cue: clock < zeCueUntil ? zeCue : "", wander: zeWander && { x: zeWander.x, cue: zeWander.cue, arrived: !!zeWander.arrived }, pz: pzCue?.id || "", clock: +clock.toFixed(1), idle: +(clock - zeIdleT).toFixed(1), walk: zeWalk, follow: zeFollow, duo: !!duo }; }, emote, SPOTS, surfaceAt };
 }

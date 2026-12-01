@@ -17,6 +17,8 @@
  *   POST /api/xuebao {action:"fish", role:"雪", op:"cast"}      睡莲池钓鱼：扣 ¥5 鱼饵、每天 20 竿（纽约日期），服务器先定好是哪条鱼
  *   POST /api/xuebao {action:"fish", role:"雪", op:"reel", id, ok}  小游戏结束：ok=true 钓上来按价卖进存钱罐（不算每周 520）
  *   POST /api/xuebao {action:"pet", op:"rename", kind, name}   给小动物改昵称（两个人看到的一样）
+ *   POST /api/xuebao {action:"wish", role, requestId, title, text, style, coin?:{x,z}}  自己写愿望挂到樱花许愿树（coin=许愿池里硬币落点，-1..1）；雪雪 ¥5，泽泽免费
+ *   POST /api/xuebao {action:"ema", role, requestId, kind, text}  神社绘马架挂一块绘马；雪雪 ¥5，泽泽免费
  *
  * 规则：从第一次进门领礼物那一刻才开始计时（之前门口只放一份见面礼）。
  *       之后每 5 小时完成一趟旅行，最多攒 3 份；攒满后雪宝在家等，不会丢。
@@ -45,7 +47,14 @@ const sendJson = (res, status, payload) => {
   res.status(status).json(payload);
 };
 // 旧版许愿记录只有 gift（每次必出礼物）：补成“中吉 + 一张愿望签”
-const wishOut = (w) => ({ card: w.card || "peace", luck: w.luck || "chukichi", gift: w.gift || null, at: w.at });
+const wishOut = (w) => w.text
+  ? { id: w.id, by: w.by || "雪", title: w.title || "", text: w.text, style: w.style || "pink", luck: w.luck || "chukichi", gift: w.gift || null, coin: w.coin || null, src: w.src || "tree", at: w.at }
+  : { card: w.card || "peace", luck: w.luck || "chukichi", gift: w.gift || null, at: w.at };
+const emaOut = (e) => ({ id: e.id, by: e.by || "雪", kind: e.kind || "wish", text: e.text, at: e.at });
+// 自己写的愿望 / 绘马：去掉控制字符、压空白、限长
+const clean = (v, n) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const WISH_STYLES = ["pink", "red", "gold", "white"];
+const EMA_KINDS = ["love", "peace", "health", "study", "wish"];
 const readJsonBody = (req) => {
   if (req.body && typeof req.body === "object") return req.body;
   if (typeof req.body === "string") return JSON.parse(req.body || "{}");
@@ -284,6 +293,7 @@ const view = (s, now, extra = {}) => {
     fishLog: (s.fishLog || []).slice(0, 60),
     pets: s.pets || {},
     wishes: (s.wishes || []).map(wishOut),
+    emas: (s.emas || []).slice(0, 120).map(emaOut),
     queued: s.queue.length,
     adminEnabled: Boolean(process.env.XUEBAO_PASSWORD),
     ...extra
@@ -307,16 +317,42 @@ async function handle(req, res) {
   const body = readJsonBody(req);
 
   if (body.action === "wish") {
-    // 许愿要花雪雪存钱罐里的钱，所以只有雪雪能投硬币；泽泽可以看许愿树
-    if (body.role !== "雪") { sendJson(res, 403, { error: "许愿要用雪雪存钱罐里的钱，让雪雪来投硬币吧。" }); return; }
+    // 自己写的愿望（带 text）：雪雪从存钱罐出 ¥5，泽泽没有存钱罐，免费挂；旧版不带 text 的仍是抽签
+    const own = typeof body.text === "string";
+    if (own ? !["雪", "泽"].includes(body.role) : body.role !== "雪") { sendJson(res, 403, { error: "许愿要用雪雪存钱罐里的钱，让雪雪来投硬币吧。" }); return; }
     if (typeof body.requestId !== "string" || !/^[a-z\d-]{16,64}$/i.test(body.requestId)) {
       sendJson(res, 400, { error: "许愿请求无效。" }); return;
     }
     s.wishes ||= [];
     const previous = s.wishes.find((w) => w.requestId === body.requestId);
     if (previous) { sendJson(res, 200, view(s, now, { wish: wishOut(previous) })); return; }
-    if (s.wallet.balance < DATA.WISH_COST - 0.001) {
+    const pay = body.role === "雪";
+    if (pay && s.wallet.balance < DATA.WISH_COST - 0.001) {
       sendJson(res, 409, { ...view(s, now), error: `存钱罐里还差一点点，要 ¥${DATA.WISH_COST} 才能许愿。` }); return;
+    }
+    if (own) {
+      const text = clean(body.text, 80), title = clean(body.title, 10);
+      if (!text) { sendJson(res, 400, { error: "先写下你的愿望吧。" }); return; }
+      let coin = null;
+      if (body.coin && Number.isFinite(body.coin.x) && Number.isFinite(body.coin.z)) {
+        const x = Math.max(-1, Math.min(1, body.coin.x)), z = Math.max(-1, Math.min(1, body.coin.z)), l = Math.hypot(x, z);
+        coin = l > 1 ? { x: round2(x / l), z: round2(z / l) } : { x: round2(x), z: round2(z) };
+      }
+      let r = Math.random(), luck = DATA.WISH_LUCK[DATA.WISH_LUCK.length - 1];
+      for (const L of DATA.WISH_LUCK) { if (r < L.p) { luck = L; break; } r -= L.p; }
+      const owned = new Set(s.wishes.map((w) => w.gift).filter(Boolean));
+      const pool = DATA.WISH_GIFTS.filter((g) => !owned.has(g.id));
+      const gift = pay && pool.length && Math.random() < luck.gift ? pick(pool).id : null;
+      const entry = { id: uid(), by: body.role, title, text, style: WISH_STYLES.includes(body.style) ? body.style : "pink", luck: luck.id, gift, coin, src: coin ? "pool" : "tree", at: now, requestId: body.requestId };
+      s.wishes.unshift(entry); s.wishes = s.wishes.slice(0, 200);
+      if (pay) {
+        s.wallet.balance = round2(s.wallet.balance - DATA.WISH_COST);
+        s.wallet.ledger.unshift({ at: now, delta: -DATA.WISH_COST, note: `许愿 · ${title || text.slice(0, 8)}`, kind: "wish" });
+        s.wallet.ledger = s.wallet.ledger.slice(0, 300);
+      }
+      await store.save(s);
+      sendJson(res, 200, view(s, now, { wish: wishOut(entry) }));
+      return;
     }
     // 先抽签运，再抽愿望；按签运决定这一签带不带礼物（礼物不重复，抽完就只给签）
     let r = Math.random(), luck = DATA.WISH_LUCK[DATA.WISH_LUCK.length - 1];
@@ -334,6 +370,29 @@ async function handle(req, res) {
     s.wallet.ledger = s.wallet.ledger.slice(0, 300);
     await store.save(s);
     sendJson(res, 200, view(s, now, { wish: wishOut(entry) }));
+    return;
+  }
+
+  if (body.action === "ema") {
+    // 神社绘马架：自己写一块绘马挂上去。雪雪 ¥5（存钱罐），泽泽免费
+    if (!["雪", "泽"].includes(body.role)) { sendJson(res, 403, { error: "先选一下你是谁吧。" }); return; }
+    if (typeof body.requestId !== "string" || !/^[a-z\d-]{16,64}$/i.test(body.requestId)) { sendJson(res, 400, { error: "绘马请求无效。" }); return; }
+    s.emas ||= [];
+    const previous = s.emas.find((e) => e.requestId === body.requestId);
+    if (previous) { sendJson(res, 200, view(s, now, { ema: emaOut(previous) })); return; }
+    const text = clean(body.text, 40);
+    if (!text) { sendJson(res, 400, { error: "绘马上还没写字呢。" }); return; }
+    const pay = body.role === "雪";
+    if (pay && s.wallet.balance < DATA.WISH_COST - 0.001) { sendJson(res, 409, { ...view(s, now), error: `存钱罐里还差一点点，要 ¥${DATA.WISH_COST} 才能挂绘马。` }); return; }
+    const entry = { id: uid(), by: body.role, kind: EMA_KINDS.includes(body.kind) ? body.kind : "wish", text, at: now, requestId: body.requestId };
+    s.emas.unshift(entry); s.emas = s.emas.slice(0, 120);
+    if (pay) {
+      s.wallet.balance = round2(s.wallet.balance - DATA.WISH_COST);
+      s.wallet.ledger.unshift({ at: now, delta: -DATA.WISH_COST, note: `绘马 · ${text.slice(0, 8)}`, kind: "ema" });
+      s.wallet.ledger = s.wallet.ledger.slice(0, 300);
+    }
+    await store.save(s);
+    sendJson(res, 200, view(s, now, { ema: emaOut(entry) }));
     return;
   }
 

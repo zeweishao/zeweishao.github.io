@@ -1,5 +1,6 @@
+import { GATES } from "./expansion.js";
 /* 雪宝的童话森林花园（大厅后门出去）
- * 全部程序生成，不另外下载模型：露台 → 玫瑰拱门 → 鹅卵石小路绕着喷泉，分岔到长椅、蘑菇圈、秋千树、睡莲池；
+ * 全部程序生成，不另外下载模型：露台 → 玫瑰拱门 → 鹅卵石小路绕着喷泉，分岔到长椅、蘑菇圈、秋千树、睡莲钓鱼池（栈桥、鱼竿架、木牌）；
  * 草坪外一圈是童话森林（圆团团的树、开花的树、尖尖的松树），再往外是起伏的小山。
  * 能点的东西（喷泉、池塘、秋千、蘑菇、长椅、拱门）各带一个“去那儿站哪、朝哪、做什么”的说明，交给 hall-scene 的互动系统。
  * 树冠、树干、草、花、石子都用 InstancedMesh，手机上数量减半。
@@ -23,7 +24,8 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
   // ---------- 池塘、地形高度 ----------
   const POND = { x: 3.3, z: -16.0, rx: 1.6, rz: 1.05 };
   const POND_VIEW = { x: 2.06, z: -14.98 };
-  const BENCH = { x: 0.46, z: -15.54, yaw: 1.71, front: 0.105 };
+  let pondSign = null; // 钓鱼角的木牌、鱼竿架、栈桥（换布局时好找）
+  const BENCH = { x: -1.15, z: -15.35, yaw: 1.71, front: 0.105 }; // 许愿树搬到正北后，长椅挪到小路西边，坐着正好看树
   const BENCH_EXIT = { x: BENCH.x + 0.5 * Math.sin(BENCH.yaw), z: BENCH.z + 0.5 * Math.cos(BENCH.yaw) };
   const POND_PATH = 8, HOUSE_PATH = 5;
   // 樱花神社（shrine.js）：草坪左边外面的小坡上平出一块地
@@ -117,7 +119,7 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
     C([[-1.75, -12.0], [-2.8, -12.35], [-3.75, -12.55]]),
     C([[-1.3, -12.5], [-1.9, -13.9], [-2.45, -14.9]]),
     C([[1.3, -12.5], [1.42, -13.62], [1.75, -14.39], [POND_VIEW.x, POND_VIEW.z]]),
-    C([[0, -13.0], [0.15, -15.0], [0, -17.04]])
+    C([[0, -13.0], [0.12, -14.6], [0, -15.95]]) // 正北：通到樱花许愿树下
   ];
   const pathPts = (crv, step = 0.16) => {
     const L = crv.getLength(), n = Math.max(2, Math.round(L / step)), out = [];
@@ -242,6 +244,44 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
     for (let i = 0; i < 40; i++) { const a = i % 2 ? R(-0.44, 0.15) : R(3.49, 4.16), x = Math.cos(a) * (POND.rx + R(-0.05, 0.15)), z = Math.sin(a) * (POND.rz + R(-0.05, 0.15)); q.setFromEuler(new THREE.Euler(R(-0.15, 0.15), 0, R(-0.15, 0.15))); m4.compose(new THREE.Vector3(x, -0.05, z), q, new THREE.Vector3(1, R(0.4, 0.8), 1)); reed.setMatrixAt(i, m4); }
     reed.castShadow = true; pond.add(reed);
   }
+  // ---------- 钓鱼角：小木栈桥伸进池子、鱼竿架、“睡莲钓鱼池”木牌（一看就知道这里能钓鱼） ----------
+  {
+    const ux = POND_VIEW.x - POND.x, uz = POND_VIEW.z - POND.z, ul = Math.hypot(ux, uz), u = { x: ux / ul, z: uz / ul };
+    const edge = 1 / Math.hypot(u.x / POND.rx, u.z / POND.rz); // 朝向钓鱼位的池边
+    const plank = std({ color: "#a9794f", roughness: 0.8 }), plankD = std({ color: "#7d5636", roughness: 0.85 });
+    const pier = new THREE.Group(); pier.rotation.y = Math.atan2(u.x, u.z); pond.add(pier); // 局部 +z 朝岸上
+    const z0 = edge - 0.75, z1 = edge + 0.32; // 从水里 0.75 m 到岸上 0.32 m
+    for (let zz = z0; zz < z1; zz += 0.13) add(new THREE.BoxGeometry(0.62, 0.035, 0.11), plank, 0, 0.07, zz + 0.055, { parent: pier }).rotation.y = R(-0.02, 0.02);
+    for (const k of [-1, 1]) { add(new THREE.BoxGeometry(0.05, 0.05, z1 - z0), plankD, k * 0.27, 0.035, (z0 + z1) / 2, { parent: pier });
+      for (const zz of [z0 + 0.06, (z0 + edge) / 2, edge]) add(new THREE.CylinderGeometry(0.035, 0.04, 0.42, 8), plankD, k * 0.29, -0.1, zz, { parent: pier }); }
+    // 栈桥头一根绑着绳子的木桩 + 一只小水桶
+    add(new THREE.CylinderGeometry(0.04, 0.045, 0.5, 8), plankD, 0.29, 0.2, z0 + 0.06, { parent: pier });
+    add(new THREE.TorusGeometry(0.045, 0.01, 6, 16), std({ color: "#d9c08a" }), 0.29, 0.32, z0 + 0.06, { parent: pier, rx: Math.PI / 2 });
+    const pail = add(new THREE.CylinderGeometry(0.075, 0.06, 0.12, 16, 1, true), std({ color: "#5b88a8", roughness: 0.5, side: THREE.DoubleSide }), -0.18, 0.15, z0 + 0.25, { parent: pier });
+    add(new THREE.CircleGeometry(0.065, 16).rotateX(-Math.PI / 2), std({ color: "#7fb9c9", roughness: 0.1 }), -0.18, 0.19, z0 + 0.25, { parent: pier, cast: false });
+    pail.castShadow = true;
+    // 鱼竿架：岸上一个 A 字木架，斜靠三根竹竿
+    const bamboo = std({ color: "#c9b46a", roughness: 0.6 }), line = std({ color: "#ffffff" });
+    const rack = new THREE.Group(); rack.position.set(0.62, 0, z1 + 0.05); pier.add(rack);
+    for (const k of [-1, 1]) { const leg = add(new THREE.BoxGeometry(0.04, 0.75, 0.04), plankD, k * 0.24, 0.36, 0, { parent: rack }); leg.rotation.x = -0.12; }
+    add(new THREE.BoxGeometry(0.56, 0.04, 0.04), plankD, 0, 0.62, 0.03, { parent: rack });
+    [-0.16, 0, 0.16].forEach((dx, i) => { const r = add(new THREE.CylinderGeometry(0.008, 0.014, 1.5, 6), bamboo, dx, 0.68, -0.18, { parent: rack }); r.rotation.x = 0.42 + i * 0.03; r.rotation.z = (i - 1) * 0.05;
+      add(new THREE.SphereGeometry(0.02, 8, 6), std({ color: i === 1 ? "#ffffff" : "#e2404e" }), dx * 1.2, 0.2, -0.33, { parent: rack }); });
+    // 木牌：立在栈桥另一边，正面朝着走过来的人
+    const signTex = (() => { const c = document.createElement("canvas"); c.width = 512; c.height = 220; const g = c.getContext("2d");
+      g.fillStyle = "#e9cf9f"; g.fillRect(0, 0, 512, 220); for (let i = 0; i < 12; i++) { g.strokeStyle = "rgba(140,95,55,.16)"; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 18 * i + 8); g.bezierCurveTo(170, 18 * i, 340, 18 * i + 14, 512, 18 * i + 6); g.stroke(); }
+      g.strokeStyle = "#7d5636"; g.lineWidth = 10; g.strokeRect(5, 5, 502, 210);
+      g.fillStyle = "#4a2c1b"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 74px 'Ma Shan Zheng','STKaiti','KaiTi',serif"; g.fillText("睡莲钓鱼池", 256, 92);
+      g.font = "30px 'PingFang SC',sans-serif"; g.fillStyle = "#7a4f33"; g.fillText("鱼竿在这里 · 一竿 ¥5", 256, 168);
+      g.fillStyle = "#ff8a4c"; g.beginPath(); g.ellipse(60, 168, 26, 13, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(84, 168); g.lineTo(102, 154); g.lineTo(102, 182); g.fill();
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const sign = new THREE.Group(); sign.position.set(-0.62, 0, z1 + 0.1); sign.rotation.y = 0.25; pier.add(sign);
+    for (const k of [-1, 1]) add(new THREE.BoxGeometry(0.05, 0.95, 0.05), plankD, k * 0.3, 0.47, 0, { parent: sign });
+    add(new THREE.BoxGeometry(0.74, 0.34, 0.04), plankD, 0, 0.82, 0, { parent: sign });
+    add(new THREE.PlaneGeometry(0.7, 0.3), std({ map: signTex, roughness: 0.8 }), 0, 0.82, 0.022, { parent: sign, cast: false });
+    add(new THREE.ConeGeometry(0.43, 0.14, 4, 1).rotateY(Math.PI / 4), std({ color: "#5b3f2a" }), 0, 1.05, 0, { parent: sign }).scale.set(1, 1, 0.25);
+    pondSign = { sign, rack, pier };
+  }
   const koi = [0, 1, 2].map((i) => {
     const g = new THREE.Group(); const body = add(new THREE.SphereGeometry(0.05, 12, 8), std({ color: i === 1 ? "#fff6ee" : "#ff8a4c", roughness: 0.4 }), 0, 0, 0, { parent: g, cast: false }); body.scale.set(0.6, 0.45, 1.6);
     add(new THREE.ConeGeometry(0.035, 0.06, 6).rotateX(Math.PI / 2), std({ color: "#ffb08a" }), 0, 0, -0.1, { parent: g, cast: false });
@@ -290,7 +330,7 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
   for (const [x, z, scale, oak] of [
     [SW.x, SW.z, 1, true], [-3.65, -6.35, 0.94, false], [4.0, -6.68, 0.86, false],
     [7.43, -14.09, 0.96, false], [-4.8, -8.76, 1.02, false],
-    [-1.65,-17.18,.92,false], [2.47,-17.64,.82,false], [5.3,-16.72,.89,false]
+    [5.3,-16.72,.89,false] // 正北两棵小树挪走了，给樱花许愿树让位
   ]) {
     buildBranchingTree(THREE, root, { x, z, scale, oak, heightAt, canopy: blobGeo, leaves: smallCrown, mobile });
     TREES.push({ x, z, r: (oak ? 0.39 : 0.22) * scale });
@@ -301,6 +341,7 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
     if (z > -5.4 || (Math.abs(x) < 3.2 && z > -7) || (x > 3 && x < 8.2 && z < -9.8 && z > -15)) continue;
     if (TREES.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 1.1)) continue;
     if (shrineE(x, z) < 1.35) continue;
+    if (x * x + (z + 17.6) ** 2 < 4.4 ** 2 || GATES.some((G) => (G.x - x) ** 2 + (G.z - z) ** 2 < 1.7 ** 2)) continue; // 樱花许愿树四周和扩建小门前留空
     const r = rnd(); tree(x, z, R(0.72, 1.49) * (e > 2 ? 1.15 : 1), r < 0.2 ? "pine" : r < 0.42 ? "blossom" : r < 0.5 ? "lav" : "round"); i++;
   }
   const swing = new THREE.Group(); swing.position.set(-2.7, 2.6, -15.6); root.add(swing);
@@ -537,7 +578,7 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
   const spots = [
     { id: "fountain", action: "wish-fountain", name: "许愿池", cta: "许个愿", icon: "⛲", at: [FC.x, 1.85, FC.z], spot: { x: 0, z: -9.25 }, face: Math.PI, pick: [fountain], clip: "wow", dur: 3.2,
       lines: ["许个愿吧～", "哇，水花溅到我啦！", "希望明天也是晴天。"], start() { burst = 1; wishAge = 0; } },
-    { id: "pond", name: "睡莲池", icon: "🪷", at: [POND.x, 0.9, POND.z], spot: POND_VIEW, face: face(POND_VIEW.x, POND_VIEW.z, POND.x, POND.z), pick: [pond], clip: "wave", dur: 3.4,
+    { id: "pond", name: "睡莲钓鱼池", icon: "🎣", at: [POND.x, 0.9, POND.z], spot: POND_VIEW, face: face(POND_VIEW.x, POND_VIEW.z, POND.x, POND.z), pick: [pond], clip: "wave", dur: 3.4,
       lines: ["小鱼小鱼，出来玩～", "睡莲开得好好看。", "嘘，锦鲤在睡觉。"], start() { ripple(-0.9, 0.5); setTimeout(() => ripple(-0.2, 0.1), 250); koi[0].jump = 0; } },
     { id: "swing", name: "秋千", icon: "🌳", at: [-2.7, 1.75, -15.8], spot: { x: -2.6, z: -15.15 }, face: 0, pick: [swing], clip: "swing", dur: Infinity,
       lines: ["荡高一点！", "风好舒服～", "推推我嘛。"], start() { swingV += 1.1; },

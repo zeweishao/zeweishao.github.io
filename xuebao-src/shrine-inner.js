@@ -4,6 +4,7 @@
  * 放在花园外面（世界坐标 x≈20, z≈-12）的一块平地上，里面比外面看起来大；从拜殿门口淡出进来，从这里的门口淡出回去。
  * 贴图（Seedream 5.5 画的 xuebao-assets/si-*.webp）第一次进来才加载。
  */
+import { swapToGlb } from "./prop-glb.js";
 export function buildShrineInner(THREE, scene, { A = "xuebao-assets/", maxAniso = 8, mobile = false } = {}) {
   const C = { x: 20, z: -12 }, HW = 4, HD = 5, HH = 4.2; // 半宽、半深、层高
   const root = new THREE.Group(); root.name = "shrineInner"; root.position.set(C.x, 0, C.z); root.visible = false; scene.add(root);
@@ -45,6 +46,14 @@ export function buildShrineInner(THREE, scene, { A = "xuebao-assets/", maxAniso 
   for (const k of [-1, 1]) mk(box(0.16, 2.6, 0.2), M.red, k * 0.82, 1.3, HD - 0.02); mk(box(1.8, 0.16, 0.22), M.red, 0, 2.55, HD - 0.02); // 门框
   // 暖帘（门内侧上半）
   const noren = mk(new THREE.PlaneGeometry(1.5, 0.9), M.noren, 0, 2.02, HD - 0.12, { ry: Math.PI, recv: false });
+  // 门洞里一对关着的障子门（殿里只画殿内，门洞原来露出一块灰天空）：木格 + 透着白天光的和纸，走到门口照样淡出回花园
+  const shojiTex = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 512; const x = c.getContext("2d");
+    const gr = x.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, "#fffaf0"); gr.addColorStop(1, "#f3e9d6"); x.fillStyle = gr; x.fillRect(0, 0, 256, 512);
+    x.fillStyle = "#5a3a26"; const f = 14, b = 5; x.fillRect(0, 0, 256, f); x.fillRect(0, 512 - f * 1.6, 256, f * 1.6); x.fillRect(0, 0, f, 512); x.fillRect(256 - f, 0, f, 512);
+    for (let i = 1; i < 3; i++) x.fillRect(i * 256 / 3 - b / 2, 0, b, 512); for (let j = 1; j < 6; j++) x.fillRect(0, j * 512 / 6 - b / 2, 256, b);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t; })();
+  const mShoji = std({ map: shojiTex, emissive: "#fff3dc", emissiveMap: shojiTex, emissiveIntensity: 0.55, roughness: 0.9 });
+  for (const k of [-1, 1]) mk(new THREE.PlaneGeometry(0.74, 2.46), mShoji, k * 0.37, 1.23, HD + 0.03, { ry: Math.PI, recv: false });
 
   // ---------- 柱子、横梁 ----------
   const pillarZ = [-3.9, -1.4, 1.1, 3.6];
@@ -166,7 +175,7 @@ export function buildShrineInner(THREE, scene, { A = "xuebao-assets/", maxAniso 
     for (let i = 0; i <= 14; i++) { const t = i / 14, p = tc.getPoint(t); S(0.075 - t * 0.04, p.x, p.y, p.z, 1, 1, 1, mTail); }
     const tip = tc.getPoint(1); mk(new THREE.ConeGeometry(0.035, 0.11, 10), M.gold, tip.x, tip.y + 0.06, tip.z + 0.02, { rx: 0.4 }, g);
     return g; };
-  fox(-2.5, 1); fox(2.5, -1);
+  const foxes = [fox(-2.5, 1), fox(2.5, -1)];
 
   // ---------- 注连绳 + 纸垂 ----------
   { const pts = []; for (let i = 0; i <= 24; i++) { const t = i / 24; pts.push(new THREE.Vector3(-3.0 + t * 6, 3.3 - Math.sin(t * Math.PI) * 0.35, -2.6)); }
@@ -242,6 +251,7 @@ export function buildShrineInner(THREE, scene, { A = "xuebao-assets/", maxAniso 
   let texLoaded = false;
   function loadTex() {
     if (texLoaded) return; texLoaded = true;
+    foxes.forEach((g) => swapToGlb(THREE, g, "xuebao-3d/props/fox-tripo.glb?v=1")); // Tripo 精模（失败保留程序化）
     const L = new THREE.TextureLoader();
     const set = (mat, name, rep) => L.load(`${A}si-${name}.webp?v=1`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); } mat.map = t; mat.color.set("#ffffff"); mat.needsUpdate = true; });
     for (const t of TXS) L.load(`${A}${t.name}.webp?v=2`, (tx) => { tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = maxAniso;

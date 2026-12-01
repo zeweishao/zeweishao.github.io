@@ -168,7 +168,8 @@ export function buildShrine(THREE, scene, { heightAt, mobile, x: SX, z: SZ, yaw 
     duck.position.set(0.03, 0.21, 0.06); g.add(duck);
   }
 
-  // ---------- 绘马架（本地 x=-1.7, z=1.0） ----------
+  // ---------- 绘马架（本地 x=-1.7, z=1.0）：两个人自己写的绘马挂在这里，和许愿树分开 ----------
+  const emaSlots = []; let emaGeo = null;
   const emaTex = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 128; const g = c.getContext("2d"); const draw = (i) => { const x = (i % 4) * 64; g.fillStyle = "#e9c48f"; g.fillRect(x, 0, 64, 128); g.strokeStyle = "#b58a58"; g.lineWidth = 3; g.strokeRect(x + 2, 2, 60, 124);
       if (i % 2) { g.fillStyle = "#ffd23f"; g.beginPath(); g.ellipse(x + 32, 74, 14, 10, 0, 0, 7); g.fill(); g.beginPath(); g.arc(x + 40, 60, 8, 0, 7); g.fill(); g.fillStyle = "#ff9a3c"; g.fillRect(x + 46, 59, 7, 4); }
       else { g.fillStyle = "#f29ab0"; for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28; g.beginPath(); g.ellipse(x + 32 + Math.sin(a) * 9, 62 - Math.cos(a) * 9, 6, 9, a, 0, 7); g.fill(); } g.fillStyle = "#fff4c8"; g.beginPath(); g.arc(x + 32, 62, 4, 0, 7); g.fill(); }
@@ -181,14 +182,40 @@ export function buildShrine(THREE, scene, { heightAt, mobile, x: SX, z: SZ, yaw 
     for (const yy of [0.82, 0.58]) mk(box(1.1, 0.03, 0.03), M.wood, 0, yy, 0, {}, g);
     const sh = new THREE.Shape(); sh.moveTo(-0.06, 0); sh.lineTo(0.06, 0); sh.lineTo(0.06, 0.07); sh.lineTo(0, 0.1); sh.lineTo(-0.06, 0.07); sh.closePath();
     const eg = new THREE.ShapeGeometry(sh); { const uv = eg.attributes.uv, p = eg.attributes.position; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + 0.06) / 0.12, p.getY(i) / 0.1); }
-    let n = 0;
-    for (const yy of [0.82, 0.58]) for (let i = 0; i < 6; i++) {
-      const v = n++ % 4, geo = eg.clone(), uv = geo.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setX(j, (v + uv.getX(j)) / 4);
-      const m = mk(geo, std({ map: emaTex, side: THREE.DoubleSide, roughness: 0.85 }), -0.45 + i * 0.18, yy - 0.12, 0.02, { rz: R(-0.08, 0.08) }, g);
-      mk(new THREE.TorusGeometry(0.012, 0.003, 4, 8), M.red, m.position.x, yy - 0.012, 0.02, {}, g);
-    }
+    // 挂钩：正反两面、每面两排、每排 6 个 = 24 个位置。真绘马（存档里的）先挂正面；空着的位置放几块旧绘马当装饰
+    for (const side of [1, -1]) for (const yy of [0.82, 0.58]) for (let i = 0; i < 6; i++) emaSlots.push({ g, x: -0.45 + i * 0.18, y: yy - 0.12, z: side * 0.03, side, yy, rz: R(-0.08, 0.08) });
+    emaSlots.forEach((sl, k) => { mk(new THREE.TorusGeometry(0.012, 0.003, 4, 8), M.red, sl.x, sl.yy - 0.012, sl.z, {}, g); });
+    emaGeo = eg;
   }
-
+  // 一块真绘马：木牌上方一个祈愿印（恋爱/平安……），下面两三行字
+  function emaFace(e, kind) {
+    const c = document.createElement("canvas"); c.width = 160; c.height = 132; const x = c.getContext("2d");
+    x.fillStyle = "#e9c48f"; x.fillRect(0, 0, 160, 132);
+    for (let i = 0; i < 8; i++) { x.strokeStyle = "rgba(140,95,55,.18)"; x.lineWidth = 1.5; x.beginPath(); x.moveTo(0, 16 * i + 8); x.bezierCurveTo(50, 16 * i, 110, 16 * i + 12, 160, 16 * i + 6); x.stroke(); }
+    x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillStyle = "#c8333f"; x.beginPath(); x.arc(80, 30, 17, 0, 7); x.fill(); x.fillStyle = "#fff"; x.font = "bold 15px 'PingFang SC',sans-serif"; x.fillText(kind?.name?.[0] || "愿", 80, 31);
+    x.fillStyle = "#3b2418"; x.font = "17px 'Ma Shan Zheng','STKaiti','KaiTi',serif";
+    const t = e.text, lines = [t.slice(0, 7), t.slice(7, 14), t.length > 14 ? t.slice(14, 20) + (t.length > 20 ? "…" : "") : ""].filter(Boolean);
+    lines.forEach((l, i) => x.fillText(l, 80, 64 + i * 20));
+    x.font = "11px 'PingFang SC',sans-serif"; x.fillStyle = "rgba(70,40,25,.7)"; x.fillText(e.by === "泽" ? "泽泽" : "雪雪", 128, 120);
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx;
+  }
+  const emaMeshes = [], emaPick = [];
+  function setEmas(list, KINDS) {
+    emaMeshes.forEach((m) => { m.parent?.remove(m); if (m.userData.ema) m.material.map?.dispose?.(); m.material.dispose(); m.geometry.dispose(); }); emaMeshes.length = 0; emaPick.length = 0;
+    const kinds = Object.fromEntries((KINDS || []).map((k) => [k.id, k]));
+    const real = list.slice(0, emaSlots.length);
+    emaSlots.forEach((sl, k) => {
+      const e = real[k];
+      if (!e && k >= real.length + 6) return; // 真绘马后面再放几块旧的当装饰，其余空着
+      let mat, geo = emaGeo.clone();
+      if (e) { mat = std({ map: emaFace(e, kinds[e.kind]), side: THREE.DoubleSide, roughness: 0.85 }); }
+      else { const v = k % 4, uv = geo.attributes.uv; for (let j = 0; j < uv.count; j++) uv.setX(j, (v + uv.getX(j)) / 4); mat = std({ map: emaTex, side: THREE.DoubleSide, roughness: 0.85, color: "#e8dcc8" }); }
+      const m = mk(geo, mat, sl.x, sl.y, sl.z + sl.side * 0.004, { rz: sl.rz }, sl.g); if (sl.side < 0) m.rotation.y = Math.PI;
+      if (e) { m.userData.ema = e; emaPick.push(m); }
+      emaMeshes.push(m);
+    });
+  }
   // ---------- 大樱花树（本地 x=1.85, z=-1.3） ----------
   const TREE = { x: 1.95, z: -1.35 };
   const petals = [];
@@ -274,12 +301,14 @@ export function buildShrine(THREE, scene, { heightAt, mobile, x: SX, z: SZ, yaw 
       lines: ["打扰了……（轻轻推开拉门）"] },
     { id: "shrine-bell", name: "樱花神社", icon: "⛩️", verb: "摇铃铛", at: at(0, 2.5, -1.1), spot: sp(0, 0.05), face: faceL(0, 0.05, 0, -1), pick: [hall], clip: "wow", dur: 2.8,
       lines: ["（拍拍手）希望我们一直在一起。", "铃铛叮铃铃～神明听见了吗？", "愿樱花每年都开。", "许的愿，不说出来才灵。"], start() { bellV += 4.2; burst = 1; } },
-    { id: "shrine-ema", action: "wish-tree", name: "绘马架", icon: "🪵", verb: "看绘马", at: at(-1.75, 1.6, 1.0), spot: sp(-1.25, 1.55), face: faceL(-1.25, 1.55, -1.75, 1.0), pick: [], clip: "wave", dur: 2,
-      lines: ["好多愿望呀。"] },
+    { id: "shrine-ema", action: "ema-rack", name: "绘马架", icon: "🪵", verb: "写绘马", at: at(-1.75, 1.6, 1.0), spot: sp(-1.25, 1.55), face: faceL(-1.25, 1.55, -1.75, 1.0), pick: emaPick, clip: "wave", dur: 2,
+      lines: ["好多祈愿呀。", "写一块绘马吧。"] },
     { id: "shrine-water", name: "洗手钵", icon: "🦆", verb: "洗洗手", at: at(CHO.x, 1.0, CHO.z), spot: sp(0.75, 2.15), face: faceL(0.75, 2.15, CHO.x, CHO.z), pick: [duck], clip: "wow", dur: 2.4,
       lines: ["水凉凉的！", "小黄鸭在游泳～", "洗干净手才能去拜拜。"], start() { splash = 1; } },
   ];
   const eriAt = { ...sp(1.72, -0.5), yaw: Math.atan2(...(() => { const [ax, az] = W(1.72, -0.5), [bx, bz] = W(0.4, 1.7); return [bx - ax, bz - az]; })()) };
   const doorOut = { ...sp(0, 0.3), yaw: faceL(0, 0.3, 0, 1) }; // 从本殿出来站的位置（面朝鸟居）
-  return { root, update, walk, spots, eriAt, toLocal, atDoorIn, doorOut, pad: { x: SX, z: SZ }, ringBell() { bellV += 4.2; burst = 1; } };
+  const pickEmaAt = (ray) => { const h = ray.intersectObjects(emaPick, false)[0]; return h?.object.userData.ema || null; };
+  setEmas([], []); // 先挂上几块旧绘马当装饰，存档到了再换
+  return { setEmas, pickEmaAt, root, update, walk, spots, eriAt, toLocal, atDoorIn, doorOut, pad: { x: SX, z: SZ }, ringBell() { bellV += 4.2; burst = 1; } };
 }
