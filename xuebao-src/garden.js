@@ -244,7 +244,7 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
     for (let i = 0; i < 40; i++) { const a = i % 2 ? R(-0.44, 0.15) : R(3.49, 4.16), x = Math.cos(a) * (POND.rx + R(-0.05, 0.15)), z = Math.sin(a) * (POND.rz + R(-0.05, 0.15)); q.setFromEuler(new THREE.Euler(R(-0.15, 0.15), 0, R(-0.15, 0.15))); m4.compose(new THREE.Vector3(x, -0.05, z), q, new THREE.Vector3(1, R(0.4, 0.8), 1)); reed.setMatrixAt(i, m4); }
     reed.castShadow = true; pond.add(reed);
   }
-  // ---------- 钓鱼角：小木栈桥伸进池子、鱼竿架、“睡莲钓鱼池”木牌（一看就知道这里能钓鱼） ----------
+  // ---------- 钓鱼角：小木栈桥伸进池子、鱼竿架、小水桶（名字“睡莲钓鱼池”用气泡显示） ----------
   {
     const ux = POND_VIEW.x - POND.x, uz = POND_VIEW.z - POND.z, ul = Math.hypot(ux, uz), u = { x: ux / ul, z: uz / ul };
     const edge = 1 / Math.hypot(u.x / POND.rx, u.z / POND.rz); // 朝向钓鱼位的池边
@@ -267,21 +267,7 @@ export function buildGarden(THREE, scene, { D, W, FRONT, mobile }) {
     add(new THREE.BoxGeometry(0.56, 0.04, 0.04), plankD, 0, 0.62, 0.03, { parent: rack });
     [-0.16, 0, 0.16].forEach((dx, i) => { const r = add(new THREE.CylinderGeometry(0.008, 0.014, 1.5, 6), bamboo, dx, 0.68, -0.18, { parent: rack }); r.rotation.x = 0.42 + i * 0.03; r.rotation.z = (i - 1) * 0.05;
       add(new THREE.SphereGeometry(0.02, 8, 6), std({ color: i === 1 ? "#ffffff" : "#e2404e" }), dx * 1.2, 0.2, -0.33, { parent: rack }); });
-    // 木牌：立在栈桥另一边，正面朝着走过来的人
-    const signTex = (() => { const c = document.createElement("canvas"); c.width = 512; c.height = 220; const g = c.getContext("2d");
-      g.fillStyle = "#e9cf9f"; g.fillRect(0, 0, 512, 220); for (let i = 0; i < 12; i++) { g.strokeStyle = "rgba(140,95,55,.16)"; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 18 * i + 8); g.bezierCurveTo(170, 18 * i, 340, 18 * i + 14, 512, 18 * i + 6); g.stroke(); }
-      g.strokeStyle = "#7d5636"; g.lineWidth = 10; g.strokeRect(5, 5, 502, 210);
-      g.fillStyle = "#4a2c1b"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 74px 'Ma Shan Zheng','STKaiti','KaiTi',serif"; g.fillText("睡莲钓鱼池", 256, 92);
-      g.font = "30px 'PingFang SC',sans-serif"; g.fillStyle = "#7a4f33"; g.fillText("鱼竿在这里 · 一竿 ¥5", 256, 168);
-      g.fillStyle = "#ff8a4c"; g.beginPath(); g.ellipse(60, 168, 26, 13, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(84, 168); g.lineTo(102, 154); g.lineTo(102, 182); g.fill();
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-    const sign = new THREE.Group(); sign.position.set(-0.62, 0, z1 + 0.1); sign.rotation.y = 0.25; pier.add(sign);
-    // 两根腿在牌子后面（不挡字），牌子矮一点、小一点
-    for (const k of [-1, 1]) add(new THREE.BoxGeometry(0.03, 0.6, 0.03), plankD, k * 0.2, 0.3, -0.03, { parent: sign });
-    add(new THREE.BoxGeometry(0.5, 0.23, 0.02), plankD, 0, 0.46, 0, { parent: sign });
-    add(new THREE.PlaneGeometry(0.47, 0.2), std({ map: signTex, roughness: 0.8 }), 0, 0.46, 0.011, { parent: sign, cast: false });
-    add(new THREE.ConeGeometry(0.3, 0.08, 4, 1).rotateY(Math.PI / 4), std({ color: "#5b3f2a" }), 0, 0.62, -0.01, { parent: sign }).scale.set(1, 1, 0.22);
-    pondSign = { sign, rack, pier };
+    pondSign = { rack, pier };
   }
   const koi = [0, 1, 2].map((i) => {
     const g = new THREE.Group(); const body = add(new THREE.SphereGeometry(0.05, 12, 8), std({ color: i === 1 ? "#fff6ee" : "#ff8a4c", roughness: 0.4 }), 0, 0, 0, { parent: g, cast: false }); body.scale.set(0.6, 0.45, 1.6);

@@ -102,22 +102,13 @@ export function buildWishTree(THREE, scene, { heightAt, mobile, x = 1.42, z = -1
     const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: "#5c3d33" })); lines.userData.noHit = true; drip.add(lines); }
   drip.add(drips);
 
-  // ---------- 树下：石砌花台、苔藓、落花铺地、木牌 ----------
+  // ---------- 树下：石砌花台、苔藓、落花铺地（名字用气泡显示，不立木牌） ----------
   {
     const stone = new THREE.MeshStandardMaterial({ color: "#d8d0c2", roughness: 0.9 }), moss = new THREE.MeshStandardMaterial({ color: "#8aa76a", roughness: 1 });
     const N = 22, ring = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), stone, N);
     for (let i = 0; i < N; i++) { const a = (i / N) * Math.PI * 2; dummy.position.set(Math.cos(a) * 0.78, 0.1, Math.sin(a) * 0.78); dummy.rotation.set(0, -a, 0); dummy.scale.set(0.16, R(0.18, 0.24), 0.24); dummy.updateMatrix(); ring.setMatrixAt(i, dummy.matrix); ring.setColorAt(i, col.set("#d8d0c2").offsetHSL(0, 0, R(-0.06, 0.04))); }
     ring.castShadow = ring.receiveShadow = true; T.add(ring);
     const bed = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.76, 0.16, 32), moss); bed.position.y = 0.06; bed.receiveShadow = true; T.add(bed);
-    // 木牌
-    const tex = (() => { const c = document.createElement("canvas"); c.width = 256; c.height = 96; const g = c.getContext("2d"); g.fillStyle = "#e9cf9f"; g.fillRect(0, 0, 256, 96); g.strokeStyle = "#7d5636"; g.lineWidth = 6; g.strokeRect(3, 3, 250, 90);
-      g.fillStyle = "#4a2c1b"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "bold 44px 'Ma Shan Zheng','STKaiti','KaiTi',serif"; g.fillText("樱花许愿树", 128, 50); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-    // 小木牌：矮矮立在花台前，两根细腿在牌子后面，不挡字；放在 root 上按米算，不跟树一起放大
-    const sg = new THREE.Group(); sg.position.set(0.8, 0, 1.5); sg.rotation.y = -0.3; root.add(sg);
-    const legM = new THREE.MeshStandardMaterial({ color: "#6a4630" }), edgeM = new THREE.MeshStandardMaterial({ color: "#7d5636" });
-    for (const k of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.38, 0.022), legM); leg.position.set(k * 0.12, 0.19, -0.022); leg.castShadow = true; sg.add(leg); }
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.016), [edgeM, edgeM, edgeM, edgeM, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }), edgeM]); board.position.y = 0.33; board.castShadow = true; sg.add(board);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.018, 0.05), legM); cap.position.set(0, 0.39, -0.008); sg.add(cap);
   }
   // 注连绳 + 纸垂
   {
