@@ -308,7 +308,7 @@ export function buildEri(THREE) {
     return new GLTFLoader().loadAsync(url).then(({ scene: m }) => {
       const box = new THREE.Box3().setFromObject(m), k = 0.95 / box.getSize(new THREE.Vector3()).y;
       const wrap = new THREE.Group(); m.scale.setScalar(k); m.position.y = -box.min.y * k; wrap.add(m);
-      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material) { o.material.metalness = 0; o.material.roughness = 0.72; if (o.material.map) { o.material.emissive = new THREE.Color("#ffffff"); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.12; } } } });
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material) { o.material.metalness = 0; o.material.roughness = 0.72; o.material.side = THREE.DoubleSide; /* 精模的衣服是单层面，双面渲染才不会在缝隙处看穿 */ if (o.material.map) { o.material.emissive = new THREE.Color("#ffffff"); o.material.emissiveMap = o.material.map; o.material.emissiveIntensity = 0.12; } } } });
       const bone = (n) => m.getObjectByName(n) || m.getObjectByName(n.replace(".", "")) || m.getObjectByName(n.replace(".", "_"));
       root.add(wrap); root.updateMatrixWorld(true);
       const rootQ = root.getWorldQuaternion(new THREE.Quaternion()).invert();
@@ -321,7 +321,12 @@ export function buildEri(THREE) {
       const top = new THREE.Box3().setFromObject(m).max.y, inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
       const put = (s, b, x, y, z) => { if (!b) return; s.removeFromParent(); s.position.set(x, y, z); root.add(s); root.updateMatrixWorld(true); b.attach(s); };
       const hb = (n) => { const b = bone(n); if (!b) return [0, 0, 0]; const v = b.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv); return [v.x, v.y, v.z]; };
-      put(sockets.headTop, bone("head"), 0, top - 0.03, 0.11); // 头顶最高点在脸这一侧（z≈+0.11），不是后脑勺 sockets.headTop.scale.setScalar(1.45); // 精模头发更蓬，小鸭放大一点坐在头顶
+      // 小鸭：找模型最高的那一圈顶点（最高点往下 2 cm 以内），取它们的平均前后左右位置，坐在头顶正中（换模型也能自动对上）
+      const crown = (() => { const v = new THREE.Vector3(), P = []; let ym = -Infinity; m.updateMatrixWorld(true);
+        m.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv); P.push(v.x, v.y, v.z); if (v.y > ym) ym = v.y; } });
+        let sx = 0, sz = 0, n = 0; for (let i = 0; i < P.length; i += 3) if (P[i + 1] > ym - 0.02) { sx += P[i]; sz += P[i + 2]; n++; }
+        return n ? [sx / n, ym, sz / n] : [0, top, 0.11]; })();
+      put(sockets.headTop, bone("head"), crown[0], crown[1] - 0.03, crown[2]);
       const hL = hb("hand.L"), hR = hb("hand.R");
       put(sockets.handL, bone("hand.L"), hL[0] + 0.03, hL[1] - 0.04, hL[2] + 0.02);
       put(sockets.handR, bone("hand.R"), hR[0] - 0.03, hR[1] - 0.04, hR[2] + 0.02);

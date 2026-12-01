@@ -307,7 +307,7 @@ export function createHall(host, { mobile = matchMedia("(pointer: coarse)").matc
   // ---------- 主角形象：小绘梨衣（eri-model.js，精模 xuebao-3d/eri.glb，换装接口见 eri-model.js 顶部）----------
   // 动作还是弗洛洛那一套（xuebao.glb 的 14 段动画在后台照常播），每帧把骨骼姿势转到绘梨衣身上（wearEri / driveEri）
   const eri = buildEri(THREE);
-  const eriReady = eri.loadGlb(GLTFLoader, R + "eri.glb?v=20261127b");
+  const eriReady = eri.loadGlb(GLTFLoader, R + "eri.glb?v=20261201v7");
   // ---------- 弗洛洛：原来的主角，现在是好朋友 NPC，在花园里到处逛（stepFuro）----------
   const FURO_PLACES = [[0.6, -1.4], [-1.3, -1.6], [0.5, FRONT - 0.95], [-0.55, -D + 1.0], // 屋里：茶几旁、沙发边、壁炉前、窗边
     [0.95, -8.9], [-2.3, -10.4], [2.5, -12.3], [-1.5, -14.3], [1.9, -14.7], [4.7, -10.3], [-5.9, -10.9], [-3.4, -12.6], [shrine.spots[0].spot.x + 0.4, shrine.spots[0].spot.z - 0.3], [3.4, -8.6]];
