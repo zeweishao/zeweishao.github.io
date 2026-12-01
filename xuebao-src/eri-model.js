@@ -21,8 +21,8 @@ export const ERI_SOCKETS = ["headTop", "hairPin", "handL", "handR", "back", "wai
 // art：图鉴里的设定图（xuebao-assets/ 下）。衣柜只显示服务器上“已获得”的（S.outfits），新衣服可以先跟着代码上线、发放后才出现。设定图原件在 交付/雪宝游记/主角v2换装_v1/参考图/。
 export const ERI_OUTFITS = [
   { id: "miko", name: "樱落神乐", art: "outfit-miko.webp", desc: "红白巫女服配樱花发簪，最初的样子。头顶坐着小黄鸭。" },
-  { id: "xmas", name: "圣夜铃音", file: "eri-skin-xmas.webp?v=20261201b", hat: "santaHat", art: "outfit-xmas.webp?v=2", desc: "奶白上衣绣金色雪花，酒红长袴上是圣诞树和花环，袖口挂着金铃，再戴一顶圣诞帽。小鸭先躲进帽子底下取暖。" },
-  { id: "ice", name: "雪见霜纱", file: "eri-skin-ice.webp?v=20261201b", art: "outfit-ice.webp", desc: "白色毛绒上衣配冰蓝渐变长袴，银色雪花发夹，像下了一整夜的雪。" },
+  { id: "xmas", name: "圣夜铃音", file: "eri-skin-xmas.webp?v=20261201e", hat: "santaHat", art: "outfit-xmas.webp?v=2", desc: "奶白上衣绣金色雪花，酒红长袴上是圣诞树和花环，袖口挂着金铃，再戴一顶圣诞帽。小鸭先躲进帽子底下取暖。" },
+  { id: "ice", name: "雪见霜纱", file: "eri-skin-ice.webp?v=20261201e", art: "outfit-ice.webp", desc: "白色毛绒上衣配冰蓝渐变长袴，银色雪花发夹，像下了一整夜的雪。" },
   // 以下还没做成贴图，只是设定图（交付/雪宝游记/主角v2换装_v1/参考图/）：姜饼甜梦、星光礼盒、雾月薰衣、樱雪初落、北境极光、平安星夜
 ];
 
