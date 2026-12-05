@@ -724,7 +724,10 @@
   // 抛竿 → 等鱼咬钩 → 按住屏幕让指针往上、松开往下掉，指针留在金色“完美区间”里，右边的收线进度就涨；
   // 进度满了钓上来，见底了鱼跑掉。鱼越稀有，区间越窄、跑得越快。是哪条鱼抛竿时服务器就定好了。
   const FISH = Object.fromEntries((D.FISH || []).map((f) => [f.id, f])), FTIER = Object.fromEntries((D.FISH_TIERS || []).map((t) => [t.id, t]));
-  const fishArt = (id) => (FISH[id] ? `${A}fish-${id}.webp?v=1` : ""); // 20 条鱼都有水彩图（xuebao-assets/fish-<id>.webp）
+  const fishArt = (id) => (FISH[id] ? `${A}fish-${id}.webp?v=1` : "");
+  const companionFish = Object.values(FISH).filter((f) => f.companion);
+  const companionFishProgress = (dex) => `旅伴鱼 · 已钓到 ${companionFish.filter((f) => dex[f.id]).length} / ${companionFish.length}`;
+  const fishCompanionNote = (f) => f.companion ? `<p class="sub">造型灵感来自 ${esc(f.companion)}</p>` : "";
   function fishSvg(f, dark) {
     const [a, b] = dark ? ["#c9c2b8", "#b3aca2"] : f.c;
     if (f.id === "shrimp" || f.id === "crayking") return `<svg viewBox="0 0 100 60"><path d="M15 38c10-22 40-26 62-14l10-6-4 12 10 4-12 2c-18 14-46 18-66 2z" fill="${a}" stroke="${b}" stroke-width="3"/><path d="M78 24l12-14M80 28l16-6" stroke="${b}" stroke-width="3" fill="none"/>${dark ? "" : '<circle cx="70" cy="30" r="3" fill="#2a2733"/>'}</svg>`;
@@ -792,7 +795,7 @@
     // ---- 图鉴：按稀有度分组，点一条鱼在窗口里看详情 ----
     function dex() {
       const dx = S.fishDex || {};
-      main.innerHTML = (D.FISH_TIERS || []).map((t) => { const L = D.FISH.filter((f) => f.tier === t.id);
+      main.innerHTML = `<p class="sub">${companionFishProgress(dx)}</p>` + (D.FISH_TIERS || []).map((t) => { const L = D.FISH.filter((f) => f.tier === t.id);
         return `<h3 class="fgrp"><i style="background:${t.color}"></i>${t.name}<small>${L.filter((f) => dx[f.id]).length} / ${L.length}</small></h3><div class="fdex">${L.map((f) => { const d = dx[f.id], secret = !d && f.tier >= 3;
           return `<button class="fdex-c t${t.id}${d ? "" : secret ? " secret" : " locked"}" data-fish="${f.id}"><span class="fpic">${fishPic(f)}</span><b>${d || !secret ? esc(f.name) : "？？？"}</b><small>${d ? `钓到 ${d.n} 次` : secret ? "还没遇见" : `¥${f.price}`}</small></button>`; }).join("")}</div>`; }).join("");
     }
@@ -800,7 +803,7 @@
       const f = FISH[id]; if (!f) return dex(); const t = FTIER[f.tier], d = (S.fishDex || {})[id], secret = !d && f.tier >= 3;
       main.innerHTML = `<button class="xb-link fback">‹ 返回图鉴</button><div class="xb-fishhero t${f.tier}${d ? "" : secret ? " secret" : " locked"}">${fishPic(f)}</div>
         <h3 class="fdt"><span class="ftag" style="background:${t.color}">${t.name}</span>${secret ? "神秘的鱼" : esc(f.name)}</h3>
-        <p class="fnote">${secret ? "据说只有运气很好的时候才会上钩……钓到它，这里就会写上它的故事。" : esc(f.note)}</p>
+        <p class="fnote">${secret ? "据说只有运气很好的时候才会上钩……钓到它，这里就会写上它的故事。" : esc(f.note)}</p>${d ? fishCompanionNote(f) : ""}
         <ul class="xb-list"><li><span>售价</span><span>¥${f.price}</span></li><li><span>体长</span><span>${f.cm[0]}–${f.cm[1]} cm</span></li><li><span>钓到</span><span>${d ? `${d.n} 次 · 最大 ${d.best} cm` : "还没钓到"}</span></li><li><span>上钩难度</span><span>${["", "好钓", "要点耐心", "挺难的", "非常难"][f.tier]}</span></li></ul>`;
       main.querySelector(".fback").onclick = () => show("dex");
     }
@@ -917,7 +920,7 @@
     const secret = !d && f.tier >= 3;
     sheet(`<h2>${esc(f.name)}</h2><p class="sub"><span class="ftag" style="background:${t.color}">${t.name}</span> 售价 <b>¥${f.price}</b> · 体长 ${f.cm[0]}–${f.cm[1]} cm</p>
       <div class="xb-fishhero t${f.tier}${d ? "" : secret ? " secret" : " locked"}">${fishPic(f)}</div>
-      <p class="xb-wish-card">${esc(f.note)}</p>
+      <p class="xb-wish-card">${secret && f.companion ? "钓到后，就能看清她的模样。" : esc(f.note)}</p>${d ? fishCompanionNote(f) : ""}
       <ul class="xb-list"><li><span>钓到</span><span>${d ? `${d.n} 次` : "还没钓到"}</span></li>${d ? `<li><span>最大的一条</span><span>${d.best} cm</span></li><li><span>第一次钓到</span><span>${md(d.first)}</span></li>` : ""}
         <li><span>上钩难度</span><span>${["", "好钓", "要点耐心", "挺难的", "非常难"][f.tier]}</span></li></ul>
       <div class="xb-row"><button class="xb-btn ghost" id="fishBack">返回图鉴</button></div>`, (el) => { el.querySelector("#fishBack").onclick = () => (back || (() => openAlbum("fish")))(); });
@@ -994,8 +997,8 @@
     let lastDay = "";
     const logs = hist.length ? `<ul class="xb-list xb-loglist">${moreList(hist, (g, i) => { const k = day(g.at), h = k !== lastDay ? `<li class="xb-logday">${k}</li>` : ""; lastDay = k; return h + logItem(g, i); }, 20)}</ul><p class="sub">共 ${hist.length} 份礼物${hist.length >= 300 ? "（只保留最近 300 份）" : ""}</p>`
       : '<p class="sub">还没有领过礼物。</p>';
-    const dex = S.fishDex || {}, nF = Object.keys(dex).length;
-    const fishDex = `<p class="sub">钓到过 ${nF} / ${(D.FISH || []).length} 种鱼${S.fishing ? ` · 今天还能钓 ${S.fishing.left} 竿` : ""}</p>` + (D.FISH_TIERS || []).map((t) => { const L = D.FISH.filter((f) => f.tier === t.id);
+    const dex = S.fishDex || {}, nF = Object.values(FISH).filter((f) => dex[f.id]).length;
+    const fishDex = `<p class="sub">钓到过 ${nF} / ${(D.FISH || []).length} 种鱼${S.fishing ? ` · 今天还能钓 ${S.fishing.left} 竿` : ""}</p><p class="sub">${companionFishProgress(dex)}</p>` + (D.FISH_TIERS || []).map((t) => { const L = D.FISH.filter((f) => f.tier === t.id);
       return `<h3 class="xb-grp">${t.name}<small>${L.filter((f) => dex[f.id]).length} / ${L.length}</small></h3><div class="xb-grid">${L.map((f) => dex[f.id]
         ? `<button class="xb-cell fishc t${t.id}" data-fish="${f.id}"><span class="xb-tier" style="background:${t.color};color:#fff">${t.name}</span><div class="thumb sq fpic">${fishPic(f)}</div><p>${esc(f.name)} · ¥${f.price}<br><span class="xb-count">钓到 ${dex[f.id].n} 次 · 最大 ${dex[f.id].best}cm</span></p></button>`
         : `<button class="xb-cell fishc locked${t.id >= 3 ? " secret" : ""}" data-fish="${f.id}"><span class="xb-tier" style="background:${t.color};color:#fff">${t.name}</span><div class="thumb sq fpic">${fishPic(f)}</div><p>${esc(f.name)} · ¥${f.price}<br><span class="xb-count">${t.id >= 3 ? "钓上来才能看清它" : "未钓到"}</span></p></button>`).join("")}</div>`; }).join("");

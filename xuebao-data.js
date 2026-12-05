@@ -173,13 +173,14 @@
   ];
   // ---------- 睡莲池钓鱼：鱼饵 ¥5 一竿，每天 20 竿；钓上来的鱼按价卖进存钱罐（不算在每周 520 里） ----------
   // 稀有度：权重、完美区间占进度条多高（越稀有越窄）、鱼在条上跑多快。
-  // 一条鱼的期望价约 ¥6.4：0.38×3.9 + 0.33×7 + 0.21×8.75 + 0.08×10
+  // 各档内等概率抽鱼。
   const FISH_TIERS = [
     { id: 1, name: "普通", w: 0.38, zone: 0.36, speed: 0.45, color: "#9aa5b1" },
     { id: 2, name: "少见", w: 0.33, zone: 0.31, speed: 0.60, color: "#5b9bd5" },
     { id: 3, name: "稀有", w: 0.21, zone: 0.27, speed: 0.76, color: "#a66ad6" },
     { id: 4, name: "传说", w: 0.08, zone: 0.23, speed: 0.92, color: "#e0a325" }
   ];
+  const COMPANION_FISH_PRICE = 6.66;
   const FISH = [
     { id: "shrimp", tier: 1, name: "小虾米", price: 1, cm: [3, 6], c: ["#f4b8a0", "#e98a6f"], note: "一只透明的小虾，钳子还在挥。池塘里最多的小居民，常常被当成鱼饵的“同行”。" },
     { id: "minnow", tier: 1, name: "麦穗鱼", price: 3, cm: [6, 10], c: ["#c9c6b4", "#8d8a76"], note: "身上一排小黑点，像撒了把芝麻。成群结队地在浅水里打转，胆子很小。" },
@@ -200,6 +201,16 @@
     { id: "peacock", tier: 3, name: "孔雀翎鱼", price: 8, cm: [8, 14], c: ["#5fb4e6", "#2f9a7a"], note: "一开屏，尾巴上就睁开几十只“眼睛”。爱漂亮，每次被钓上来都要先摆个造型。" },
     { id: "moonlantern", tier: 3, name: "月影灯笼鱼", price: 9, cm: [10, 16], c: ["#2c2f6e", "#f6d77a"], note: "额前提着一盏小灯笼，夜里在池底给迷路的小鱼照路。鳍是一弯一弯的新月。" },
     { id: "starkoi", tier: 3, name: "星河锦鲤", price: 9, cm: [30, 48], c: ["#2c3a6e", "#f6e27a"], note: "身上落满了星星，尾巴拖着一条小银河。传说它游过的地方，第二天都是晴天。" },
+    { id: "shorebutterfly", tier: 3, name: "守岸蝶尾鱼", companion: "守岸人", price: COMPANION_FISH_PRICE, cm: [16, 26], c: ["#e5e6fb", "#7770b6"], note: "爱停在睡莲叶的影子里。她每摆一下蝶尾，蓝白色的鳍上就亮起几颗金星，像在替晚归的小鱼指路。" },
+    { id: "camelliatail", tier: 3, name: "红椿花尾鱼", companion: "椿", price: COMPANION_FISH_PRICE, cm: [14, 24], c: ["#ffe5df", "#c94450"], note: "一靠近就会溜走，等你转过头，她又从浮萍间探出脸来。游快了，花瓣似的尾鳍就在水里一层层打开。" },
+    { id: "jadecloudkoi", tier: 3, name: "流云玉鳞鲤", companion: "今汐", price: COMPANION_FISH_PRICE, cm: [25, 40], c: ["#e6f6ef", "#73a99f"], note: "常在天刚亮时沿着池边慢慢游。白鳍拖着一丝淡金，拐弯时像两片云舒展开来。" },
+    { id: "changliflare", tier: 3, name: "离火翎鱼", companion: "长离", price: COMPANION_FISH_PRICE, cm: [18, 29], c: ["#ffd4aa", "#d36943"], note: "最爱在石子排成的小方格里绕弯。尾鳍分成几缕火羽，游过水面会留下一道转瞬即逝的橘光。" },
+    { id: "cartethyiatide", tier: 3, name: "冠潮帆鱼", companion: "卡提希娅", price: COMPANION_FISH_PRICE, cm: [19, 31], c: ["#e4f5f8", "#4a6ba9"], note: "会迎着水面的小浪游过去。蓝色背鳍一扬，就像池子里升起了一张小帆。" },
+    { id: "cantarellaveil", tier: 3, name: "幽兰纱尾鱼", companion: "坎特蕾拉", price: COMPANION_FISH_PRICE, cm: [17, 28], c: ["#e7d5f5", "#69508d"], note: "喜欢绕着池底最圆的那块石头游。紫色尾鳍会一层层散开，像一朵在水里悄悄开的花。" },
+    { id: "phoebesun", tier: 3, name: "金铃日轮鱼", companion: "菲比", price: COMPANION_FISH_PRICE, cm: [12, 21], c: ["#fff1ba", "#506fba"], note: "晴天会浮到浅水里晒太阳。圆圆的金尾巴拍一下，倒映在水里的光就碎成了小圈。" },
+    { id: "luparacer", tier: 3, name: "赤哨疾尾鱼", companion: "露帕", price: COMPANION_FISH_PRICE, cm: [19, 30], c: ["#ed7391", "#73324e"], note: "谁在池边划水，她就追着那道水纹跑。两尖的赤尾窜出去时，像一面被风扯直的小旗。" },
+    { id: "rocciaribbon", tier: 3, name: "幻戏彩绸鱼", companion: "洛可可", price: COMPANION_FISH_PRICE, cm: [13, 22], c: ["#ec9acd", "#6361a0"], note: "会躲在两片睡莲叶之间，只露出一截彩色尾巴。以为找到她的时候，她已经从另一边游出来了。" },
+    { id: "frolovalull", tier: 3, name: "绯音回游鱼", companion: "弗洛洛", price: COMPANION_FISH_PRICE, cm: [16, 27], c: ["#bdcddd", "#a9465e"], note: "爱在傍晚绕着池边慢悠悠地打圈。她一回身，两条绯红尾鳍就在水里画出一高一低的弧线。" },
     { id: "dragon", tier: 4, name: "金鳞龙鲤", price: 10, cm: [60, 90], c: ["#f6c84a", "#c8531e"], note: "跃过龙门的那一条，已经长出了龙角和龙须，周身绕着祥云。能钓到它，是老天特别偏心你。" },
     { id: "phoenix", tier: 4, name: "凤羽仙鱼", price: 10, cm: [50, 80], c: ["#ff7a45", "#f6c84a"], note: "带着凤凰的血统，尾羽像燃着一团温柔的火。据说它一出水，池边的花会一起开。" },
     { id: "duckgod", tier: 4, name: "鸭神", price: 10, cm: [20, 30], c: ["#ffd84a", "#f39b2a"], note: "传说是绘梨衣的小黄鸭成了仙，头顶光环、背上长着小翅膀，会“嘎”地一声保佑你。" }
